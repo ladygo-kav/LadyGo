@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || contains(toJSON(github.event.commits), 'app.json') || contains(toJSON(github.event.commits), 'src/LadyGoApp.js') || contains(toJSON(github.event.commits), 'src/platform.native.js') || contains(toJSON(github.event.commits), 'src/YandexMapkit.native.js') || contains(toJSON(github.event.commits), 'package.json') || contains(toJSON(github.event.commits), 'android/')
     name: Build LadyGo APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -192,6 +193,19 @@ jobs:
         id: app_version
         run: node -e "console.log('version=' + require('./app.json').expo.version)" >> "$GITHUB_OUTPUT"
 
+      - name: Refuse to overwrite an already published APK version
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.app_version.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::LadyGo $TAG is already published. Increment expo.version and android.versionCode before building another APK; published APKs are never overwritten."
+            exit 1
+          fi
+
       - name: Build release APK with the established LadyGo Android signing identity
         working-directory: android
         run: ./gradlew assembleRelease --daemon --build-cache --parallel --max-workers=4
@@ -309,18 +323,6 @@ jobs:
             android/app/build/outputs/apk/release/LadyGo.apk
           generate_release_notes: true
           make_latest: true
-
-      - name: Update existing public GitHub Release assets
-        if: github.ref == 'refs/heads/main' && steps.release_check.outputs.exists == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.app_version.outputs.version }}
-        run: |
-          set -euo pipefail
-          gh release upload "v${VERSION}" "android/app/build/outputs/apk/release/LadyGo.${VERSION}.apk" "android/app/build/outputs/apk/release/LadyGo.apk" --clobber
-          gh release view "v${VERSION}" --json assets > /tmp/ladygo-release-assets.json
-          jq -e --arg apk "LadyGo.${VERSION}.apk" 'any(.assets[]; .name == $apk and .state == "uploaded")' /tmp/ladygo-release-assets.json >/dev/null
-          jq -e 'any(.assets[]; .name == "LadyGo.apk" and .state == "uploaded")' /tmp/ladygo-release-assets.json >/dev/null
 
       - name: Publish or update stable latest APK release
         if: github.ref == 'refs/heads/main'
