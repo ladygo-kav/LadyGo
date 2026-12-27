@@ -616,6 +616,204 @@ async function findAddresses(query) {
   return [...found.values()].slice(0, 10);
 }
 
+class StatusScreenBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error) {
+    console.error('LadyGo screen render failed (' + (this.props.screenLabel || 'trip') + '):', error?.stack || error);
+  }
+  render() {
+    if (this.state.failed) {
+      return <View style={{ margin: 20, padding: 20, borderRadius: 18, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E4EAE5', gap: 12 }}>
+        <Text style={{ color: '#25352B', fontSize: 17, fontWeight: '800' }}>Не удалось открыть экран поездок</Text>
+        <Text style={{ color: '#68766D', fontSize: 13 }}>Данные не потеряны. Обнови экран или вернись назад.</Text>
+        <TouchableOpacity onPress={() => this.setState({ failed: false })} style={{ minHeight: 46, borderRadius: 13, backgroundColor: '#13834B', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>Повторить</Text>
+        </TouchableOpacity>
+      </View>;
+    }
+    return this.props.children;
+  }
+}
+
+function MapPanel({ pickup, destination, destinationStops = [], route, onLocate, onPickDestination, pickingDestination, driverLocation, mapHeight, allowPickDestination = true, onMapTouchStart, onMapTouchEnd }) {
+  const cameraRef = useRef(null);
+  const [zoom, setZoom] = useState(15);
+  const [is3D, setIs3D] = useState(false);
+  const [mapLoadState, setMapLoadState] = useState('loading');
+  const [mapLoadError, setMapLoadError] = useState('');
+  const [mapAttempt, setMapAttempt] = useState(0);
+  const [nativeRoute, setNativeRoute] = useState([]);
+  const mapCenter = driverLocation || pickup || destination || { latitude: 43.9052, longitude: 42.7168 };
+  const suppliedRoute = Array.isArray(route) ? route.map(point => ({
+    latitude: Number(point?.latitude), longitude: Number(point?.longitude)
+  })).filter(point => Number.isFinite(point.latitude) && Number.isFinite(point.longitude)
+    && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180) : [];
+  const validRoute = suppliedRoute.length > 1 ? suppliedRoute : nativeRoute;
+  const validStops = Array.isArray(destinationStops) ? destinationStops.map(stop => stop?.point || stop)
+    .map(point => ({ latitude: Number(point?.latitude), longitude: Number(point?.longitude) }))
+    .filter(point => Number.isFinite(point.latitude) && Number.isFinite(point.longitude)
+      && Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180) : [];
+  const finalDestination = validStops.length ? validStops[validStops.length - 1] : destination;
+  const intermediatePoints = validStops.length ? [destination, ...validStops.slice(0, -1)] : [];
+
+  useEffect(() => {
+    if (mapLoadState === 'loaded' || mapLoadState === 'failed') return;
+    const timeout = setTimeout(() => setMapLoadState('failed'), 20000);
+    return () => clearTimeout(timeout);
+  }, [mapLoadState, mapAttempt]);
+
+  useEffect(() => {
+    let alive = true;
+    if (suppliedRoute.length > 1 || !pickup || !destination) {
+      setNativeRoute([]);
+      return () => { alive = false; };
+    }
+    yandexFindDrivingRoutes([
+      { latitude: Number(pickup.latitude), longitude: Number(pickup.longitude) },
+      { latitude: Number(destination.latitude), longitude: Number(destination.longitude) }
+    ], { vehicleType: 'taxi' }).then(routes => {
+      if (!alive) return;
+      const points = routes?.[0]?.points || [];
+      setNativeRoute(points.map(point => ({
+        latitude: Number(point.latitude), longitude: Number(point.longitude)
+      })).filter(point => Number.isFinite(point.latitude) && Number.isFinite(point.longitude)));
+    }).catch(error => {
+      if (alive) {
+        setNativeRoute([]);
+        console.warn('LadyGo Yandex road route unavailable:', error?.message || error);
+      }
+    });
+    return () => { alive = false; };
+  }, [pickup?.latitude, pickup?.longitude, destination?.latitude, destination?.longitude, suppliedRoute.length]);
+
+  useEffect(() => {
+    if (!cameraRef.current || mapLoadState !== 'loaded') return;
+    if (!driverLocation && pickup && destination) {
+      cameraRef.current.fitMarkers([
+        { latitude: Number(pickup.latitude), longitude: Number(pickup.longitude) },
+        ...intermediatePoints.map(point => ({ latitude: Number(point.latitude), longitude: Number(point.longitude) })),
+        { latitude: Number(finalDestination.latitude), longitude: Number(finalDestination.longitude) }
+      ], { durationSeconds: 0.55, edgePadding: { top: 54, right: 48, bottom: 76, left: 48 } }).catch(() => {});
+      return;
+    }
+    const latitude = Number(mapCenter.latitude), longitude = Number(mapCenter.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    cameraRef.current.setCenter({
+      latitude, longitude, zoom: driverLocation ? 16 : zoom, tilt: is3D ? 38 : 0
+    }, { durationSeconds: 0.45 }).catch(() => {});
+  }, [mapLoadState, mapAttempt, pickup?.latitude, pickup?.longitude, destination?.latitude,
+    destination?.longitude, destinationStops, driverLocation?.latitude, driverLocation?.longitude,
+    validRoute.length, is3D]);
+
+  const retryMap = () => { setMapLoadError(''); setMapLoadState('loading'); setMapAttempt(value => value + 1); };
+  const handleLocate = async () => {
+    const point = await onLocate?.();
+    const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+      cameraRef.current?.setCenter({ latitude, longitude, zoom: 17, tilt: 0 }, { durationSeconds: 0.45 }).catch(() => {});
+    }
+  };
+
+  return <Animated.View collapsable={false} onTouchStart={onMapTouchStart} onTouchEnd={onMapTouchEnd} onTouchCancel={onMapTouchEnd} style={[st.map, { height: mapHeight }]}>
+    <YandexMapView
+      key={'yandex-mapkit-' + mapAttempt}
+      ref={cameraRef}
+      style={{ flex: 1 }}
+      cameraPosition={{
+        latitude: Number(mapCenter.latitude) || 43.9052,
+        longitude: Number(mapCenter.longitude) || 42.7168,
+        zoom: driverLocation ? 16 : zoom,
+        tilt: is3D ? 38 : 0
+      }}
+      mapType="vector"
+      trafficVisible={false}
+      showUserPosition={false}
+      rotateGesturesEnabled={false}
+      tiltGesturesEnabled={false}
+      minZoom={3}
+      maxZoom={20}
+      onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
+      onMapLoaded={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
+      onMapError={Platform.OS === 'web' ? error => { const message = String(error?.message || error || 'Не удалось инициализировать Яндекс Карты'); setMapLoadError(message); setMapLoadState('failed'); console.warn('LadyGo Yandex map initialization failed:', message); } : undefined}
+      onMapPress={event => {
+        if (!allowPickDestination || !pickingDestination || !onPickDestination) return;
+        const point = event?.nativeEvent?.point;
+        if (point) onPickDestination({
+          latitude: Number(point.latitude), longitude: Number(point.longitude)
+        });
+      }}
+    >
+      {validRoute.length > 1 && <YandexPolyline points={validRoute} strokeColor="#2563EB" strokeWidth={6} outlineColor="#FFFFFF" outlineWidth={2}/>}
+      {pickup && <YandexMarker point={{ latitude: Number(pickup.latitude), longitude: Number(pickup.longitude) }} identifier="ladygo-pickup" zIndex={10}>
+        <View style={{ backgroundColor: P.green, borderColor: '#FFFFFF', borderWidth: 3, borderRadius: 16, minWidth: 34, height: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, elevation: 4 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>А</Text>
+        </View>
+      </YandexMarker>}
+      {intermediatePoints.map((point,index)=><YandexMarker key={'ladygo-route-stop-'+index} point={{ latitude: Number(point.latitude), longitude: Number(point.longitude) }} identifier={'ladygo-route-stop-'+index} zIndex={11+index}>
+        <View style={{ backgroundColor: '#E39A35', borderColor: '#FFFFFF', borderWidth: 3, borderRadius: 16, minWidth: 32, height: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 7, elevation: 4 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>{index+2}</Text>
+        </View>
+      </YandexMarker>)}
+      {finalDestination && <YandexMarker point={{ latitude: Number(finalDestination.latitude), longitude: Number(finalDestination.longitude) }} identifier="ladygo-destination" zIndex={20}>
+        <View style={{ backgroundColor: '#26382D', borderColor: '#FFFFFF', borderWidth: 3, borderRadius: 16, minWidth: 34, height: 34, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8, elevation: 4 }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>Б</Text>
+        </View>
+      </YandexMarker>}
+      {driverLocation && <YandexMarker point={{ latitude: Number(driverLocation.latitude), longitude: Number(driverLocation.longitude) }} identifier="ladygo-driver" zIndex={20}>
+        <View style={{ backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 2, borderColor: P.green, padding: 7, elevation: 5 }}>
+          <LineIcon name="car" size={23} color={P.green}/>
+        </View>
+      </YandexMarker>}
+    </YandexMapView>
+    {mapLoadState !== 'loaded' && <View style={{
+      position: 'absolute', top: '38%', left: 22, right: 22, alignItems: 'center',
+      padding: 17, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.97)',
+      borderWidth: 1, borderColor: P.line, gap: 10
+    }}>
+      {mapLoadState !== 'failed' && <ActivityIndicator color={P.green}/>}
+      <Text style={{ color: P.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
+        {mapLoadState === 'failed' ? (mapLoadError ? 'Яндекс Карты не загрузились. ' + mapLoadError : 'Яндекс Карты пока не ответили. Повторите загрузку.') : 'Загружаем Яндекс Карты…'}
+      </Text>
+      {mapLoadState === 'failed' && <TouchableOpacity onPress={retryMap} accessibilityRole="button"
+        style={{ minHeight: 46, minWidth: 150, paddingHorizontal: 18, borderRadius: 14, backgroundColor: P.green, alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '900' }}>Повторить загрузку</Text>
+      </TouchableOpacity>}
+    </View>}
+    <View style={st.mapControls}>
+      <TouchableOpacity style={st.locateButton} onPress={handleLocate} accessibilityRole="button" accessibilityLabel="Определить местоположение">
+        <LineIcon name="navigation" size={22}/>
+      </TouchableOpacity>
+      <View style={st.mapControlRow}>
+        {Platform.OS !== 'web' && <TouchableOpacity style={[st.mapControl, is3D && st.mapControlActive]} onPress={() => {
+          const next = !is3D; setIs3D(next);
+          cameraRef.current?.setCenter({
+            latitude: Number(mapCenter.latitude), longitude: Number(mapCenter.longitude),
+            zoom, tilt: next ? 38 : 0
+          }, { durationSeconds: 0.3 }).catch(() => {});
+        }}><Text style={[st.mapControlText, is3D && st.mapControlTextActive]}>3D</Text></TouchableOpacity>}
+        <TouchableOpacity style={st.mapControl} onPress={() => {
+          const next = Math.min(20, zoom + 1); setZoom(next);
+          cameraRef.current?.setZoom(next, { durationSeconds: 0.18 }).catch(() => {});
+        }}><Text style={st.mapControlText}>＋</Text></TouchableOpacity>
+        <TouchableOpacity style={st.mapControl} onPress={() => {
+          const next = Math.max(3, zoom - 1); setZoom(next);
+          cameraRef.current?.setZoom(next, { durationSeconds: 0.18 }).catch(() => {});
+        }}><Text style={st.mapControlText}>−</Text></TouchableOpacity>
+      </View>
+    </View>
+    <View style={st.mapLabel}><View style={st.liveDot}/><View style={{ gap: 2 }}>
+      <Text style={st.mapLabelText}>Яндекс Карты</Text>
+      <Text style={{ color: P.muted, fontSize: 9, fontWeight: '600' }}>LadyGo · Яндекс Карты</Text>
+    </View></View>
+  </Animated.View>;
+}
+
 function normalizeRussianNationalPhone(value) {
   const digits = String(value || '').replace(/\D/g, '');
   const national = digits.length >= 10 && (digits.startsWith('7') || digits.startsWith('8'))
