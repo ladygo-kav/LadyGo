@@ -211,7 +211,7 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
       if (!alive || !hostRef.current || mapRef.current) return;
       const center = propsRef.current.cameraPosition || {};
       const lat = Number(center.latitude) || 43.9052, lon = Number(center.longitude) || 42.7168;
-      const map = new maps.Map(hostRef.current, [lat, lon], {
+      const map = new maps.Map(hostRef.current, {
         center: [lat, lon], zoom: Number(center.zoom) || 14, controls: ['zoomControl', 'typeSelector']
       }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
       mapRef.current = map;
@@ -236,6 +236,28 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
     const lat = Number(center.latitude), lon = Number(center.longitude);
     if (map && Number.isFinite(lat) && Number.isFinite(lon)) map.setCenter([lat, lon], Number(center.zoom) || 14, { duration: 250 });
   }, [props.cameraPosition?.latitude, props.cameraPosition?.longitude, props.cameraPosition?.zoom]);
+
+  useEffect(() => {
+    const container = mapRef.current?.container;
+    if (!container) return undefined;
+    let frame = 0;
+    const fit = () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => { try { container.fitToViewport(); } catch (_) {} });
+    };
+    fit();
+    let observer;
+    if (typeof ResizeObserver !== 'undefined' && hostRef.current) {
+      observer = new ResizeObserver(fit);
+      observer.observe(hostRef.current);
+    }
+    window.addEventListener('resize', fit);
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  });
 
   return <View style={[{ flex: 1, minHeight: 180, width: '100%', overflow: 'hidden' }, props.style]}>
     <View ref={hostRef} collapsable={false} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
