@@ -473,13 +473,30 @@ async function reverseGeocodeAddress(point) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return '';
+  const coordinateQuery = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   try {
-    const results = await yandexSearchPoint({ latitude, longitude }, { resultPageSize: 1, zoom: 16 });
-    return formatStreetFirstAddress(results?.[0]);
+    const results = await withLocationTimeout(
+      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 1, zoom: 16 }),
+      'Yandex reverse geocoding timed out',
+      9000
+    );
+    const address = formatStreetFirstAddress(results?.[0]);
+    if (address) return address;
   } catch (error) {
-    console.warn('LadyGo Yandex reverse geocoding failed:', error?.message || error);
-    return '';
+    console.warn('LadyGo Yandex reverse geocoding failed; trying coordinate geocoder:', error?.message || error);
   }
+  try {
+    const fallback = await withLocationTimeout(
+      yandexSearchText(coordinateQuery, { searchTypes: ['geo'], resultPageSize: 1, zoom: 16 }),
+      'Yandex coordinate geocoding timed out',
+      9000
+    );
+    const address = formatStreetFirstAddress(fallback?.[0]);
+    if (address) return address;
+  } catch (error) {
+    console.warn('LadyGo Yandex coordinate geocoding fallback failed:', error?.message || error);
+  }
+  return '';
 }
 
 function distanceBetweenCoordinatesKm(a, b) {
