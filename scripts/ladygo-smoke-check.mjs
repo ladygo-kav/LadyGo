@@ -242,8 +242,8 @@ assert.ok(app.includes('latitude < -90 || latitude > 90 || longitude < -180 || l
 assert.ok(app.includes('markAllNotificationsRead'), 'Bulk notification read action exists');
 assert.ok(!app.includes("onPress={() => Alert.alert('Уведомления', 'Новых уведомлений пока нет.')"), 'Notification button is not a placeholder');
 
-const driverScreenStart = app.indexOf("{tab === 'driver' && profile?.role === 'driver' && (() => {");
-const driverScreenEnd = app.indexOf("{tab === 'apply' &&", driverScreenStart);
+const driverScreenStart = app.indexOf("{Platform.OS !== 'web' && tab === 'driver' && profile?.role === 'driver' && (() => {");
+const driverScreenEnd = app.indexOf("{tab === 'history' &&", driverScreenStart);
 const driverScreen = app.slice(driverScreenStart, driverScreenEnd);
 assert.ok(driverScreen.includes('Заработано за сутки') && driverScreen.includes('fmt(order.price_rub)') && driverScreen.includes("order.status === 'completed' && order.price_rub != null") && !driverScreen.includes('Стоимость поездки') && !driverScreen.includes('fmt(order.estimated_price_rub'), 'Driver only sees a trip fare after completion while daily earnings remain visible');
 assert.ok(app.includes("ladygo_get_assigned_passenger_contact") && app.includes("driverPassengerContact?.phone"), 'Driver can access only the assigned passenger contact during an active trip');
