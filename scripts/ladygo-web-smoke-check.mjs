@@ -74,3 +74,7 @@ console.log('LadyGo web-role and platform-adapter smoke checks passed.');
 const yandexWebAdapter = read('src/YandexMapkit.web.js');
 assert.ok(yandexWebAdapter.includes('propsRef.current.onMapError?.(error)'), 'Yandex browser adapter reports map startup failures to the shared screen');
 assert.ok(yandexWebAdapter.includes('Проверьте доступность api-maps.yandex.ru') && yandexWebAdapter.includes('script.parentNode.removeChild(script)'), 'Yandex browser loader cleans up timed-out scripts and reports actionable network/key errors');
+
+assert.ok(publicIndex.includes('id="ladygo-boot"') && publicIndex.includes('ladygo-boot-spinner'), 'The exported website displays a branded loading screen instead of a blank white page while JavaScript initializes');
+assert.ok(read('.github/workflows/ladygo-web.yml').includes('npx expo export --platform web --output-dir dist --clear') && !read('.github/workflows/ladygo-web.yml').includes('--no-minify'), 'Production web bundle is minified to reduce startup time on mobile networks');
+assert.ok(read('public/sw.js').includes('ladygo-app-shell-v6'), 'The new release invalidates the previous service-worker cache');
