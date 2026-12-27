@@ -146,8 +146,8 @@ assert.ok(app.includes('class StatusScreenBoundary extends React.Component') && 
 assert.ok(app.includes('const cityAtStart = parts.length > 1') && app.includes('const variants = explicitCity ? [clean, explicitCity +'), 'Address search handles city before or after street and tries multiple Yandex query orders');
 assert.ok(app.includes('if (!found.size)') && app.includes('yandexSearchText(clean'), 'Address search falls back to direct Yandex geocoding when suggestions are empty');
 assert.ok(app.includes('trafficVisible={false}'), 'Yandex map disables green traffic overlay so the route remains visually distinct');
-assert.ok(app.includes("onMapReady={() => setMapLoadState('loaded')}"), 'Yandex map loading overlay clears as soon as the native map is ready');
-assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('return formatStreetFirstAddress(results?.[0]);'), 'Auto-detected GPS address puts the street/place name before the full locality address');
+assert.ok(app.includes("onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}"), 'Yandex map loading overlay clears as soon as the native map is ready');
+assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('yandexSearchPoint') && app.includes('yandexSearchText(coordinateQuery'), 'Auto-detected GPS address uses Yandex reverse geocoding and a coordinate-search fallback');
 assert.ok(app.includes('GPS position timeout') && app.includes('Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 1000 })'), 'Driver online uses a recent GPS fix when high-accuracy GPS times out');
 assert.ok(app.includes('Push registration runs separately') && app.includes('driver push registration deferred'), 'Expo push registration cannot block the driver online action');
 assert.ok(pricingService.includes('const allTariffsMultiplier=1.05') && pricingService.includes('minimumFareRub=190') && pricingService.includes('femaleFare*tariffMultiplier*allTariffsMultiplier') && pricingService.includes('all_tariffs_multiplier:allTariffsMultiplier'), 'All fares are 30% cheaper than the previous multiplier and keep a 190 RUB floor');
