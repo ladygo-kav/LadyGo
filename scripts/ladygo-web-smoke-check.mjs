@@ -61,7 +61,7 @@ assert.ok(app.includes('Скачать приложение') && app.includes('�
 assert.ok(app.includes('expandedMapHeight') && app.includes('0.60'), 'Passenger map is sized to approximately 60 percent of the available viewport');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
-assert.ok(read('public/sw.js').includes("ladygo-app-shell-v4"), 'The website refreshes the previous service-worker cache after the UI update');
+assert.ok(read('public/sw.js').includes("ladygo-app-shell-v5"), 'The website refreshes the previous service-worker cache after the GPS and address-search update');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
