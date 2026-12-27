@@ -3,16 +3,9 @@ import {
   ActivityIndicator, Animated, AppState, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, PanResponder, Vibration,
   StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, Image, RefreshControl
 } from 'react-native';
-import Alert from './platform/Alert';
+import { Alert, Location, ImagePicker, ImageManipulator, Notifications, Device, TaskManager, useAudioPlayer } from './platform';
 import { YandexMapView, Marker as YandexMarker, Polyline as YandexPolyline, suggest as yandexSuggest, searchText as yandexSearchText, searchPoint as yandexSearchPoint, resolveURI as yandexResolveURI, findDrivingRoutes as yandexFindDrivingRoutes } from './YandexMapkit';
-import * as Location from './platform/Location';
-import * as ImagePicker from './platform/ImagePicker';
-import * as ImageManipulator from './platform/ImageManipulator';
-import * as Notifications from './platform/Notifications';
-import * as Device from './platform/Device';
-import * as TaskManager from './platform/TaskManager';
 import Constants from 'expo-constants';
-import { useAudioPlayer } from './platform/audio';
 import { supabase } from './supabase';
 import { LadyGoTheme } from './design-system';
 import { ScreenHeader, SectionHeader, SurfaceCard, MetricCard, StatusPill, IconTile } from './LadyGoUI';

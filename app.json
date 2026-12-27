@@ -78,6 +78,11 @@
       "imageWidth": 200,
       "resizeMode": "contain",
       "backgroundColor": "#F7F4EC"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./favicon.svg"
     }
   }
 }

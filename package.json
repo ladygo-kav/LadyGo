@@ -9,7 +9,9 @@
     "web": "expo start --web",
     "build:android": "eas build --platform android --profile apk",
     "build:android:apk": "eas build --platform android --profile apk",
-    "test:smoke": "node scripts/ladygo-smoke-check.mjs"
+    "test:smoke": "node scripts/ladygo-smoke-check.mjs",
+    "build:web": "expo export --platform web --output-dir dist",
+    "test:web": "node scripts/ladygo-web-smoke-check.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
@@ -30,7 +32,10 @@
     "expo-asset": "~55.0.20",
     "expo-constants": "~55.0.17",
     "expo-yandex-mapkit": "2.23.0",
-    "expo-image-manipulator": "~55.0.21"
+    "expo-image-manipulator": "~55.0.21",
+    "@expo/metro-runtime": "~55.0.12",
+    "react-dom": "19.2.0",
+    "react-native-web": "~0.21.0"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2"
