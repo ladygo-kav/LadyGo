@@ -21,6 +21,8 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('maps.geocode') && mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
+assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Yandex Geosuggest is configured as a separately enabled service');
+assert.ok(mapWeb.includes('route?.geometry') && mapWeb.includes('geometry?.getCoordinates?.()'), 'Yandex routing geometry is read from the route geometry');
 assert.ok(webPlatform.includes('navigator.geolocation') && webPlatform.includes('window.Notification'));
 assert.ok(app.includes("Platform.OS === 'web' && data.role === 'driver'"), 'Driver web sessions are rejected');
 assert.ok(app.includes("Platform.OS !== 'web' && tab === 'driver'"), 'Driver workspace is not shown on website');
