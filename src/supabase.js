@@ -2,7 +2,7 @@ import 'react-native-url-polyfill/auto';
 
 import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 // Use the independently deployed Worker first. Keep Pages and the Supabase
 // project hostname as bounded fallbacks for networks that filter one hostname.
@@ -140,10 +140,10 @@ export const isConfigured =
 export const supabase = isConfigured
   ? createClient(SUPABASE_URL, SUPABASE_KEY, {
       auth: {
-        storage: AsyncStorage,
+        storage: Platform.OS === 'web' ? undefined : AsyncStorage,
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: Platform.OS === 'web',
         flowType: 'pkce'
       },
       global: { fetch: fetchWithTimeout }
@@ -168,8 +168,10 @@ if (supabase) {
   };
 
   try {
-    syncAuthRefreshWithAppState(AppState.currentState || 'active');
-    AppState.addEventListener('change', syncAuthRefreshWithAppState);
+    if (Platform.OS !== 'web') {
+      syncAuthRefreshWithAppState(AppState.currentState || 'active');
+      AppState.addEventListener('change', syncAuthRefreshWithAppState);
+    }
   } catch (error) {
     console.warn('LadyGo auth lifecycle listener could not start:', error?.message || error);
   }

@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, AppState, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, PanResponder, Vibration,
+  ActivityIndicator, Animated, AppState, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, PanResponder, Vibration,
   StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, Image, RefreshControl
 } from 'react-native';
-import { YandexMapView, Marker as YandexMarker, Polyline as YandexPolyline, suggest as yandexSuggest, searchText as yandexSearchText, searchPoint as yandexSearchPoint, resolveURI as yandexResolveURI, findDrivingRoutes as yandexFindDrivingRoutes } from 'expo-yandex-mapkit';
-import * as Location from 'expo-location';
-import * as ImagePicker from 'expo-image-picker';
-import * as ImageManipulator from 'expo-image-manipulator';
-import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
-import * as TaskManager from 'expo-task-manager';
+import Alert from './platform/Alert';
+import { YandexMapView, Marker as YandexMarker, Polyline as YandexPolyline, suggest as yandexSuggest, searchText as yandexSearchText, searchPoint as yandexSearchPoint, resolveURI as yandexResolveURI, findDrivingRoutes as yandexFindDrivingRoutes } from './YandexMapkit';
+import * as Location from './platform/Location';
+import * as ImagePicker from './platform/ImagePicker';
+import * as ImageManipulator from './platform/ImageManipulator';
+import * as Notifications from './platform/Notifications';
+import * as Device from './platform/Device';
+import * as TaskManager from './platform/TaskManager';
 import Constants from 'expo-constants';
-import { useAudioPlayer } from 'expo-audio';
+import { useAudioPlayer } from './platform/audio';
 import { supabase } from './supabase';
 import { LadyGoTheme } from './design-system';
 import { ScreenHeader, SectionHeader, SurfaceCard, MetricCard, StatusPill, IconTile } from './LadyGoUI';
@@ -911,6 +912,7 @@ export default function LadyGoApp() {
   const [legalExpanded, setLegalExpanded] = useState(false);
   const [authFinalizing, setAuthFinalizing] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState('');
+  const [webAccessMessage, setWebAccessMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (emailRecoveryCooldown <= 0) return undefined;
@@ -1099,10 +1101,16 @@ export default function LadyGoApp() {
     if (tab !== 'settings') return;
     let alive = true;
     setSettingsLoading(true);
+    const notificationPermissionRequest = Platform.OS === 'web'
+      ? Promise.resolve({ status: typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unavailable' })
+      : Notifications.getPermissionsAsync();
+    const cameraPermissionRequest = Platform.OS === 'web'
+      ? Promise.resolve({ status: 'unavailable' })
+      : ImagePicker.getCameraPermissionsAsync();
     Promise.all([
-      Notifications.getPermissionsAsync(),
+      notificationPermissionRequest,
       Location.getForegroundPermissionsAsync(),
-      ImagePicker.getCameraPermissionsAsync()
+      cameraPermissionRequest
     ]).then(([notificationPermission, locationPermission, cameraPermission]) => {
       if (!alive) return;
       setAppSettings({
@@ -1120,6 +1128,17 @@ export default function LadyGoApp() {
 
   const requestNotificationPermission = async () => {
     try {
+      if (Platform.OS === 'web') {
+        if (typeof window === 'undefined' || !('Notification' in window)) {
+          Alert.alert('Уведомления недоступны', 'Этот браузер не поддерживает системные уведомления.');
+          setAppSettings(current => ({ ...current, notifications: 'unavailable' }));
+          return;
+        }
+        const permission = await window.Notification.requestPermission();
+        setAppSettings(current => ({ ...current, notifications: permission }));
+        if (permission !== 'granted') Alert.alert('Уведомления отключены', 'Разрешите уведомления для LadyGo в настройках браузера.');
+        return;
+      }
       const result = await Notifications.requestPermissionsAsync();
       setAppSettings(current => ({ ...current, notifications: result.status }));
       if (result.status !== 'granted') Alert.alert('Уведомления отключены', 'Разреши уведомления в системных настройках Android, чтобы получать обновления по поездкам.');
@@ -1155,9 +1174,15 @@ export default function LadyGoApp() {
         setProfileLoadError('');
         return;
       }
+      if (Platform.OS === 'web' && data.role === 'driver' && !data.is_super_admin) {
+        setWebAccessMessage('Водительский кабинет доступен только в мобильном приложении LadyGo. На сайте работают пассажирский кабинет и панель администратора.');
+        await supabase.auth.signOut();
+        return;
+      }
       setProfile(data);
       setPhone(data.phone || u.user_metadata?.phone || '');
       setProfileLoadError('');
+      setWebAccessMessage('');
     } catch (error) {
       if (profileLoadSequenceRef.current === requestSequence) {
         setProfileLoadError('Не удалось загрузить профиль. Проверьте подключение и повторите попытку.');
@@ -1871,6 +1896,23 @@ export default function LadyGoApp() {
 
   useEffect(() => {
     if (!profile?.role || !session?.user?.id || !supabase || !Device.isDevice) return;
+    if (Platform.OS === 'web') {
+      let alive = true;
+      const channel = supabase.channel('ladygo-web-notifications-' + session.user.id)
+        .on('postgres_changes', {
+          event: 'INSERT', schema: 'public', table: 'notifications',
+          filter: 'user_id=eq.' + session.user.id
+        }, payload => {
+          const item = payload?.new;
+          if (!alive || !item) return;
+          if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+            try {
+              new window.Notification(item.title || 'LadyGo', { body: item.body || 'Появилось обновление по вашей поездке.', icon: '/icon.png', tag: item.id ? 'ladygo-' + item.id : 'ladygo-update' });
+            } catch (error) { console.warn('LadyGo browser notification failed:', error?.message || error); }
+          }
+        }).subscribe();
+      return () => { alive = false; supabase.removeChannel(channel); };
+    }
     let alive = true;
     (async () => {
       try {
@@ -3611,7 +3653,7 @@ export default function LadyGoApp() {
   // Only nonterminal orders keep the trip-only screen; completed and cancelled orders always return to history.
   const passengerHasActiveTrip = Boolean(activeOrder && ['new','accepted','arrived','in_progress'].includes(activeOrder.status));
   // Driver accounts may switch to the passenger workspace without changing their server role.
-  const passengerWorkspace = profile?.role === 'passenger' || (profile?.role === 'driver' && tab !== 'driver');
+  const passengerWorkspace = profile?.role === 'passenger';
   const waitingElapsedSeconds = activeOrder?.status === 'arrived' && activeOrder?.arrived_at
     ? Math.max(0, Math.floor((waitingClockNow - new Date(activeOrder.arrived_at).getTime()) / 1000)) : 0;
   const waitingElapsedMinutes = waitingElapsedSeconds / 60;
@@ -3687,7 +3729,7 @@ export default function LadyGoApp() {
     <KeyboardAvoidingView style={st.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={st.authScroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     <View style={st.authLogo}><View style={st.authBrandMark}><Text style={st.authBrandMarkText}>L</Text></View><Text style={st.logo}>LadyGo</Text><Text style={st.tagline}>Поездки с заботой</Text><View style={st.authBrandPill}><View style={st.authBrandDot}/><Text style={st.authBrandPillText}>ЖЕНСКОЕ ТАКСИ · Кавказ</Text></View></View>
-    <View style={st.authCard}><Text style={st.heading}>{register ? 'Создать аккаунт' : 'С возвращением'}</Text>
+    <View style={st.authCard}>{Platform.OS === 'web' && webAccessMessage ? <Text style={{color:'#A24A2B',fontSize:12,lineHeight:18,textAlign:'center',marginBottom:10}}>{webAccessMessage}</Text> : null}<Text style={st.heading}>{register ? 'Создать аккаунт' : 'С возвращением'}</Text>
       {register ? <>
         <View style={{ gap: 7 }}>
           <Text style={{ color: P.muted, fontSize: 12, fontWeight: '700' }}>Введите номер телефона</Text>
@@ -4288,7 +4330,7 @@ export default function LadyGoApp() {
       </TouchableOpacity>)}
       <TouchableOpacity style={st.phoneOrderBtn} onPress={() => setTab('ride')}><Text style={st.phoneOrderText}>Вернуться к поездкам</Text></TouchableOpacity>
     </ScrollView>}
-    {tab === 'driver' && profile?.role === 'driver' && (() => {
+    {Platform.OS !== 'web' && tab === 'driver' && profile?.role === 'driver' && (() => {
       const mine = driverOrders.filter(o => o.driver_id === session.user.id);
       const active = mine.filter(o => ['accepted','arrived','in_progress'].includes(o.status));
       const available = driverOrders.filter(o => o.status === 'new' && !o.driver_id && !o.offer_id);
@@ -4481,7 +4523,7 @@ export default function LadyGoApp() {
         </View>}
       </ScrollView>
     </StatusScreenBoundary>}
-    {tab === 'apply' && profile?.role === 'passenger' && <ScrollView contentContainerStyle={st.pageContent} keyboardShouldPersistTaps="handled">
+    {Platform.OS !== 'web' && tab === 'apply' && profile?.role === 'passenger' && <ScrollView contentContainerStyle={st.pageContent} keyboardShouldPersistTaps="handled">
       <ScreenHeader eyebrow="Подключение к LadyGo" title="Анкета водителя" subtitle="Заполни данные — администратор проверит заявку"/>
       <SurfaceCard style={st.formSurface}>
       <Text style={st.formIntro}>Заполни поля по порядку. Звёздочкой отмечены обязательные данные. После отправки заявку проверит администратор.</Text>
@@ -4538,7 +4580,7 @@ export default function LadyGoApp() {
         </View>
         <TouchableOpacity style={st.settingsAction} onPress={requestLocationPermission}><Text style={st.settingsActionText}>{appSettings.location === 'granted' ? 'Проверить разрешение' : 'Разрешить геолокацию'}</Text></TouchableOpacity>
       </SurfaceCard>
-      <SurfaceCard style={st.settingsCard}>
+      {Platform.OS !== 'web' && <SurfaceCard style={st.settingsCard}>
         <View style={st.settingsRow}>
           <IconTile><LineIcon name="user" size={22}/></IconTile>
           <View style={{flex:1,minWidth:0,gap:3}}>
@@ -4554,8 +4596,8 @@ export default function LadyGoApp() {
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Версия</Text><Text style={st.settingsValue}>{Constants.expoConfig?.version || Constants.nativeApplicationVersion || '—'}</Text></View>
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Картографический сервис</Text><Text style={st.settingsValue}>Яндекс Карты</Text></View>
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Регион сервиса</Text><Text style={st.settingsValue}>Кавказ</Text></View>
-        <TouchableOpacity style={st.settingsAction} onPress={() => Linking.openSettings()}><Text style={st.settingsActionText}>Открыть системные настройки LadyGo</Text></TouchableOpacity>
-      </SurfaceCard>
+        <TouchableOpacity style={st.settingsAction} onPress={() => Platform.OS === 'web' ? Alert.alert('Настройки браузера', 'Измените разрешение геолокации или уведомлений через настройки сайта в адресной строке браузера.') : Linking.openSettings()}><Text style={st.settingsActionText}>Открыть системные настройки LadyGo</Text></TouchableOpacity>
+      </SurfaceCard>}
     </ScrollView>}
     {tab === 'support' && <ScrollView contentContainerStyle={st.pageContent} keyboardShouldPersistTaps="handled">
       <ScreenHeader eyebrow="Мы на связи" title="Поддержка" subtitle="Опиши вопрос — обращение попадёт в систему"/>
@@ -4585,7 +4627,7 @@ export default function LadyGoApp() {
       <TouchableOpacity style={st.profileRow} onPress={() => { setSearchField('pickup'); setQuery(''); }}><View style={st.profileRowIcon}><LineIcon name="pin" size={22}/></View><Text style={st.profileRowText}>Избранные адреса</Text><Text style={st.chevron}>›</Text></TouchableOpacity>
       <TouchableOpacity style={st.profileRow} onPress={() => setTab('settings')}><View style={st.profileRowIcon}><LineIcon name="gear" size={22}/></View><View style={{flex:1}}><Text style={st.profileRowText}>Настройки приложения</Text><Text style={st.muted}>Разрешения, уведомления и доступ к геолокации</Text></View><Text style={st.chevron}>›</Text></TouchableOpacity>
       {(profile?.role === 'admin' || profile?.is_super_admin) && <TouchableOpacity style={st.profileRow} onPress={() => { setTab('admin'); loadAdminApplications(); loadAdminTickets(); loadAdminAccounts(); }}><View style={st.profileRowIcon}><LineIcon name="gear" size={22}/></View><Text style={st.profileRowText}>Панель администратора</Text><Text style={st.chevron}>›</Text></TouchableOpacity>}
-      {profile?.role === 'passenger' && (myApplication?.status === 'pending'
+      {Platform.OS !== 'web' && profile?.role === 'passenger' && (myApplication?.status === 'pending'
         ? <View style={st.applicationStatusCard}><Text style={st.applicationStatusTitle}>Заявка водителя на проверке</Text><Text style={st.muted}>Повторно отправлять анкету не нужно. Администратор рассмотрит её и обновит статус здесь.</Text></View>
         : <TouchableOpacity style={st.profileRow} onPress={() => setTab('apply')}><View style={st.profileRowIcon}><LineIcon name="car" size={22}/></View><View style={{flex:1}}><Text style={st.profileRowText}>{myApplication?.status === 'rejected' ? 'Подать заявку водителя повторно' : 'Стать водителем LadyGo'}</Text><Text style={st.muted}>{myApplication?.status === 'rejected' ? (myApplication.review_note || myApplication.admin_note || 'Можно отправить новую заявку') : 'Подключиться к сервису и принимать заказы'}</Text></View><Text style={st.chevron}>›</Text></TouchableOpacity>)}
 
