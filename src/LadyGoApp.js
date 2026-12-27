@@ -830,6 +830,8 @@ function DriverOfferAudio() {
 
 export default function LadyGoApp() {
   const pushTokenRef = useRef(null);
+  const signOutInFlightRef = useRef(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
   const profileLoadSequenceRef = useRef(0);
@@ -3452,22 +3454,85 @@ export default function LadyGoApp() {
   };
 
   const signOut = async () => {
-    if (pushTokenRef.current && supabase) {
-      try {
-        const { error } = await supabase.rpc('ladygo_unregister_push_token', {
-          p_expo_push_token: pushTokenRef.current
-        });
-        if (error) console.warn('LadyGo push token unregister failed:', error.message);
-      } catch (error) {
-        console.warn('LadyGo push token cleanup unavailable:', error?.message || error);
-      }
-    }
+    if (signOutInFlightRef.current) return;
+    signOutInFlightRef.current = true;
+    setSigningOut(true);
+
+    const tokenToUnregister = pushTokenRef.current;
     pushTokenRef.current = null;
-    if (supabase) await supabase.auth.signOut();
-    setTab('ride');
-    setAuthMode('phone');
-    setPhoneDigitsInput('');
-    setEmail('');
+    try {
+      // Push-token cleanup is best effort and must never hold the user inside
+      // the account screen if the network or dispatch endpoint is unavailable.
+      if (tokenToUnregister && supabase) {
+        const unregisterRequest = Promise.resolve()
+          .then(() => supabase.rpc('ladygo_unregister_push_token', {
+            p_expo_push_token: tokenToUnregister
+          }))
+          .then(({ error }) => { if (error) throw error; });
+        await Promise.race([
+          unregisterRequest,
+          new Promise(resolve => setTimeout(resolve, 900))
+        ]);
+      }
+    } catch (error) {
+      console.warn('LadyGo push token cleanup unavailable during sign-out:', error?.message || error);
+    }
+
+    try {
+      // A user logging out on this device must not invalidate their sessions
+      // on other phones or browsers. Supabase local scope clears this session
+      // immediately and revokes its refresh token on the server best-effort.
+      if (supabase) {
+        const { error } = await supabase.auth.signOut({ scope: 'local' });
+        if (error) console.warn('LadyGo local sign-out server cleanup failed:', error.message);
+      }
+    } catch (error) {
+      // The local UI and user-scoped state are still cleared below. The error
+      // is retained in diagnostics rather than trapping the user in the profile.
+      console.warn('LadyGo local sign-out failed:', error?.message || error);
+    } finally {
+      authEventSequenceRef.current += 1;
+      profileLoadSequenceRef.current += 1;
+      setSession(null);
+      setProfile(null);
+      setTab('ride');
+
+      // Reset all authentication modes so the next user always sees the
+      // standard phone sign-in form, never a stale registration/recovery form.
+      setRegister(false);
+      setLoginWithEmail(false);
+      setShowRecoveryEmail(false);
+      setPasswordRecoveryMode(false);
+      setPhoneDigitsInput('');
+      setEmail('');
+      setPassword('');
+      setNewPassword('');
+      setLegalAccepted(false);
+      setLegalExpanded(false);
+      setWebAccessMessage('');
+      setProfileLoadError('');
+      setAuthFinalizing(false);
+      setBusy(false);
+
+      // Remove user-specific data immediately; auth listeners also refresh
+      // these values, but the explicit reset avoids showing stale account data.
+      setOrders([]);
+      setActiveOrder(null);
+      setDriverOrders([]);
+      setAvailablePreorders([]);
+      setSavedPlaces([]);
+      setNotifications([]);
+      setMyTickets([]);
+      setAdminOrders([]);
+      setAdminApplications([]);
+      setAdminDrivers([]);
+      setAdminTickets([]);
+      setAdminAccounts([]);
+      setChatMessages([]);
+
+      setSigningOut(false);
+      signOutInFlightRef.current = false;
+    }
   };
   const cancelOrder = async order => {
     if (!order?.id || !session?.user?.id || busy || !supabase) return;
@@ -4623,7 +4688,7 @@ export default function LadyGoApp() {
         : <TouchableOpacity style={st.profileRow} onPress={() => setTab('apply')}><View style={st.profileRowIcon}><LineIcon name="car" size={22}/></View><View style={{flex:1}}><Text style={st.profileRowText}>{myApplication?.status === 'rejected' ? 'Подать заявку водителя повторно' : 'Стать водителем LadyGo'}</Text><Text style={st.muted}>{myApplication?.status === 'rejected' ? (myApplication.review_note || myApplication.admin_note || 'Можно отправить новую заявку') : 'Подключиться к сервису и принимать заказы'}</Text></View><Text style={st.chevron}>›</Text></TouchableOpacity>)}
 
       <TouchableOpacity style={st.profileRow} onPress={() => { setTab('support'); loadMyTickets(); }}><View style={st.profileRowIcon}><LineIcon name="support" size={22}/></View><Text style={st.profileRowText}>Поддержка и обращения</Text><Text style={st.chevron}>›</Text></TouchableOpacity>
-      <TouchableOpacity style={st.logout} onPress={signOut}><Text style={st.logoutText}>Выйти из аккаунта</Text></TouchableOpacity>
+      <TouchableOpacity style={[st.logout, signingOut && st.disabled]} onPress={signOut} disabled={signingOut} accessibilityRole="button"><Text style={st.logoutText}>{signingOut ? 'Выходим из аккаунта…' : 'Выйти из аккаунта'}</Text></TouchableOpacity>
       <Text style={st.footnote}>LadyGo · версия {Constants.expoConfig?.version || Constants.nativeApplicationVersion || '—'}</Text>
     </ScrollView>}
     <View style={st.bottomNav}>
