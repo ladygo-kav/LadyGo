@@ -364,3 +364,6 @@ assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !a
 assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
 
 assert.ok(app.includes('coordinateQuery = latitude.toFixed(6)') && app.includes('yandexSearchText(coordinateQuery'), 'Location reverse geocoding retries through the official Yandex coordinate geocoder when point lookup returns no address');
+
+const androidWorkflow = read('.github/workflows/android-apk.yml');
+assert.ok(androidWorkflow.includes("github.event.head_commit.modified") && androidWorkflow.includes("github.event.head_commit.added"), 'Android APK build detects release source changes in squash-merge push events');
