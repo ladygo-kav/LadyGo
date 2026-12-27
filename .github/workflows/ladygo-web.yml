@@ -9,6 +9,10 @@ on:
       - main
 permissions:
   contents: read
+
+concurrency:
+  group: ladygo-web-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   web-build:
     runs-on: ubuntu-latest
