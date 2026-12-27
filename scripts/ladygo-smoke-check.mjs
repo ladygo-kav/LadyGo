@@ -352,3 +352,8 @@ assert.ok(androidSignOut[1].includes('setSession(null)') && androidSignOut[1].in
 assert.ok(androidSignOut[1].includes('setRegister(false)') && androidSignOut[1].includes('setLoginWithEmail(false)') && androidSignOut[1].includes('setPasswordRecoveryMode(false)'), 'Android logout resets registration, email-login and recovery modes');
 assert.ok(/supabase\.auth\.signInWithPassword\(\{\s*email: normalizedEmail,\s*password\s*\}\)/.test(app) && app.includes("supabase.functions.invoke('phone-password-login'"), 'Android preserves both email/password and phone/password login');
 assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes("Linking.addEventListener('url'") && app.includes('Linking.getInitialURL()') && app.includes("supabase.auth.exchangeCodeForSession(code)"), 'Android password recovery handles both cold-start and warm deep links');
+
+
+assert.ok(app.includes("supabase.auth.signOut({ scope: 'local' })") && app.includes("supabase.auth.getSession()"), 'Logout removes and verifies the persisted local Supabase session');
+assert.ok(app.includes("supabase.auth?.storageKey") && app.includes("authStorage.removeItem(authStorageKey)"), 'Web logout clears only the Supabase auth storage key if a stale session remains');
+assert.ok(app.includes("window.location.replace(window.location.pathname + window.location.search)"), 'Web logout reloads the app only after confirming the session is absent');
