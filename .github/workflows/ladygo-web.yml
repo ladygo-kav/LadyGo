@@ -41,7 +41,7 @@ jobs:
           echo "Exported web files:"
           find dist -maxdepth 2 -type f -printf '%P\n' | sort
           touch dist/.nojekyll
-          for path in index.html download.html privacy.html robots.txt sitemap.xml manifest.webmanifest sw.js favicon.svg icon.png CNAME .nojekyll; do
+          for path in index.html download.html privacy.html app-update.json robots.txt sitemap.xml manifest.webmanifest sw.js favicon.svg icon.png CNAME .nojekyll; do
             if [ ! -s "dist/$path" ]; then
               echo "::error::Missing required web deployment file: dist/$path"
               exit 1
