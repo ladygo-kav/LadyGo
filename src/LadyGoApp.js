@@ -3461,8 +3461,6 @@ export default function LadyGoApp() {
     const tokenToUnregister = pushTokenRef.current;
     pushTokenRef.current = null;
     try {
-      // Push-token cleanup is best effort and must never hold the user inside
-      // the account screen if the network or dispatch endpoint is unavailable.
       if (tokenToUnregister && supabase) {
         const unregisterRequest = Promise.resolve()
           .then(() => supabase.rpc('ladygo_unregister_push_token', {
@@ -3478,65 +3476,102 @@ export default function LadyGoApp() {
       console.warn('LadyGo push token cleanup unavailable during sign-out:', error?.message || error);
     }
 
+    let localSignOutVerified = !supabase;
     try {
-      // A user logging out on this device must not invalidate their sessions
-      // on other phones or browsers. Supabase local scope clears this session
-      // immediately and revokes its refresh token on the server best-effort.
       if (supabase) {
-        const signOutRequest = supabase.auth.signOut({ scope: 'local' });
-        const signOutResult = await Promise.race([
-          signOutRequest,
-          new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 1800))
-        ]);
-        if (signOutResult?.error) console.warn('LadyGo local sign-out server cleanup failed:', signOutResult.error.message);
-        if (signOutResult?.timedOut) console.warn('LadyGo local session was cleared; server token cleanup timed out.');
+        // Wait for Supabase to remove the persisted local session. Do not let
+        // a short timeout make the UI appear logged out while the browser still
+        // has an admin refresh token saved in local storage.
+        const result = await supabase.auth.signOut({ scope: 'local' });
+        if (result?.error) throw result.error;
+
+        let check = await supabase.auth.getSession();
+        if (check?.error) throw check.error;
+
+        // A web browser can retain a stale persisted auth entry after a
+        // transient auth-lock/storage failure. Remove only this Supabase
+        // client's own storage key, never every site's localStorage.
+        if (check?.data?.session && Platform.OS === 'web') {
+          const authStorage = supabase.auth?.storage;
+          const authStorageKey = supabase.auth?.storageKey;
+          if (authStorageKey && typeof authStorage?.removeItem === 'function') {
+            await authStorage.removeItem(authStorageKey);
+          }
+          await supabase.auth.signOut({ scope: 'local' });
+          check = await supabase.auth.getSession();
+          if (check?.error) throw check.error;
+        }
+
+        localSignOutVerified = !check?.data?.session;
+        if (!localSignOutVerified) {
+          throw new Error('Локальная сессия не была удалена. Повторите выход.');
+        }
       }
     } catch (error) {
-      // The local UI and user-scoped state are still cleared below. The error
-      // is retained in diagnostics rather than trapping the user in the profile.
-      console.warn('LadyGo local sign-out failed:', error?.message || error);
-    } finally {
-      authEventSequenceRef.current += 1;
-      profileLoadSequenceRef.current += 1;
-      setSession(null);
-      setProfile(null);
-      setTab('ride');
+      console.error('LadyGo sign-out could not verify local session removal:', error?.message || error);
+      if (Platform.OS === 'web' && supabase) {
+        // Last-resort removal of the exact Supabase auth key, if exposed by
+        // the installed client. This keeps other browser data untouched.
+        try {
+          const key = supabase.auth?.storageKey;
+          const storage = supabase.auth?.storage;
+          if (key && typeof storage?.removeItem === 'function') {
+            await storage.removeItem(key);
+          }
+          const check = await supabase.auth.getSession();
+          localSignOutVerified = !check?.data?.session;
+        } catch (cleanupError) {
+          console.error('LadyGo persisted session cleanup failed:', cleanupError?.message || cleanupError);
+        }
+      }
+    }
 
-      // Reset all authentication modes so the next user always sees the
-      // standard phone sign-in form, never a stale registration/recovery form.
-      setRegister(false);
-      setLoginWithEmail(false);
-      setShowRecoveryEmail(false);
-      setPasswordRecoveryMode(false);
-      setPhoneDigitsInput('');
-      setEmail('');
-      setPassword('');
-      setNewPassword('');
-      setLegalAccepted(false);
-      setLegalExpanded(false);
-      setWebAccessMessage('');
-      setProfileLoadError('');
-      setAuthFinalizing(false);
-      setBusy(false);
-
-      // Remove user-specific data immediately; auth listeners also refresh
-      // these values, but the explicit reset avoids showing stale account data.
-      setOrders([]);
-      setActiveOrder(null);
-      setDriverOrders([]);
-      setAvailablePreorders([]);
-      setSavedPlaces([]);
-      setNotifications([]);
-      setMyTickets([]);
-      setAdminOrders([]);
-      setAdminApplications([]);
-      setAdminDrivers([]);
-      setAdminTickets([]);
-      setAdminAccounts([]);
-      setChatMessages([]);
-
+    if (!localSignOutVerified) {
       setSigningOut(false);
       signOutInFlightRef.current = false;
+      Alert.alert('Не удалось выйти', 'Сессия ещё активна. Проверьте подключение и повторите выход.');
+      return;
+    }
+
+    authEventSequenceRef.current += 1;
+    profileLoadSequenceRef.current += 1;
+    setSession(null);
+    setProfile(null);
+    setTab('ride');
+    setRegister(false);
+    setLoginWithEmail(false);
+    setShowRecoveryEmail(false);
+    setPasswordRecoveryMode(false);
+    setPhoneDigitsInput('');
+    setEmail('');
+    setPassword('');
+    setNewPassword('');
+    setLegalAccepted(false);
+    setLegalExpanded(false);
+    setWebAccessMessage('');
+    setProfileLoadError('');
+    setAuthFinalizing(false);
+    setBusy(false);
+    setOrders([]);
+    setActiveOrder(null);
+    setDriverOrders([]);
+    setAvailablePreorders([]);
+    setSavedPlaces([]);
+    setNotifications([]);
+    setMyTickets([]);
+    setAdminOrders([]);
+    setAdminApplications([]);
+    setAdminDrivers([]);
+    setAdminTickets([]);
+    setAdminAccounts([]);
+    setChatMessages([]);
+    setSigningOut(false);
+    signOutInFlightRef.current = false;
+
+    // On web, restart the SPA only after the stored Supabase session is
+    // confirmed absent. The login screen then boots from a clean auth state.
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.location.replace(window.location.pathname + window.location.search);
     }
   };
   const cancelOrder = async order => {
