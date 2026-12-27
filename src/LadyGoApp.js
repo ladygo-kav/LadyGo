@@ -12,7 +12,7 @@ import { ScreenHeader, SectionHeader, SurfaceCard, MetricCard, StatusPill, IconT
 
 
 const LADYGO_DRIVER_LOCATION_TASK = 'ladygo-driver-location';
-const LADYGO_UPDATE_POLICY_URL = 'https://ladygo.pages.dev/app-update.json';
+const LADYGO_UPDATE_POLICY_URL = 'https://ladygo-kav.ru/app-update.json';
 
 function compareLadyGoVersions(currentVersion, minimumVersion) {
   const parse = value => String(value || '0').split('.').map(part => Number.parseInt(part, 10) || 0);
@@ -865,7 +865,7 @@ export default function LadyGoApp() {
           title: typeof policy.title === 'string' ? policy.title : 'Обновите приложение',
           message: typeof policy.message === 'string' ? policy.message : 'Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.',
           downloadUrl: typeof policy.downloadUrl === 'string' && policy.downloadUrl.startsWith('https://')
-            ? policy.downloadUrl : 'https://ladygo.pages.dev/#download'
+            ? policy.downloadUrl : 'https://ladygo-kav.ru/download.html'
         });
       } catch {
         // If the network or update service is unavailable, do not lock users out.
@@ -3691,7 +3691,7 @@ export default function LadyGoApp() {
       <Text style={st.updateEyebrow}>ВАЖНОЕ ОБНОВЛЕНИЕ LADYGO</Text>
       <Text style={st.updateTitle}>{mandatoryUpdate.title}</Text>
       <Text style={st.updateMessage}>{mandatoryUpdate.message}</Text>
-      <TouchableOpacity style={st.updateButton} onPress={() => Linking.openURL(mandatoryUpdate.downloadUrl).catch(() => Alert.alert('Не удалось открыть сайт', 'Откройте https://ladygo.pages.dev/#download в браузере.'))} accessibilityRole="button">
+      <TouchableOpacity style={st.updateButton} onPress={() => Linking.openURL(mandatoryUpdate.downloadUrl).catch(() => Alert.alert('Не удалось открыть сайт', 'Откройте https://ladygo-kav.ru/download.html в браузере.'))} accessibilityRole="button">
         <Text style={st.updateButtonText}>Обновить</Text>
       </TouchableOpacity>
       <Text style={st.updateFootnote}>Установите обновление, чтобы продолжить работу.</Text>
