@@ -38,12 +38,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "Exported web files:"
+          find dist -maxdepth 2 -type f -printf '%P\n' | sort
+          touch dist/.nojekyll
           for path in index.html download.html privacy.html robots.txt sitemap.xml manifest.webmanifest sw.js favicon.svg icon.png CNAME .nojekyll; do
-            test -s "dist/$path" || { echo "::error::Missing required web deployment file: dist/$path"; exit 1; }
+            if [ ! -s "dist/$path" ]; then
+              echo "::error::Missing required web deployment file: dist/$path"
+              exit 1
+            fi
           done
           grep -q '<title>LadyGo — поездки с заботой</title>' dist/index.html
           grep -q 'github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk' dist/download.html
-          touch dist/.nojekyll
       - name: Run web parity checks
         run: npm run test:web
       - name: Upload web build artifact for inspection
