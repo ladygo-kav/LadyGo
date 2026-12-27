@@ -81,8 +81,7 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single",
-      "favicon": "./favicon.svg"
+      "output": "single"
     }
   }
 }
