@@ -150,16 +150,27 @@ export const supabase = isConfigured
     })
   : null;
 
- // Keep Supabase token refresh tied to the foreground lifecycle on Android/iOS.
- // This avoids background refresh timers competing with app startup and resume work.
- if (supabase) {
-   const syncAuthRefreshWithAppState = (state) => {
-     if (state === 'active') {
-       void supabase.auth.startAutoRefresh();
-     } else {
-       void supabase.auth.stopAutoRefresh();
-     }
-   };
-   syncAuthRefreshWithAppState(AppState.currentState || 'active');
-   AppState.addEventListener('change', syncAuthRefreshWithAppState);
- }
+// Keep Supabase token refresh tied to the foreground lifecycle on Android/iOS.
+// Handle rejected refresh operations so a transient auth/network error cannot
+// become an unhandled promise rejection during application startup or resume.
+if (supabase) {
+  const syncAuthRefreshWithAppState = state => {
+    try {
+      const operation = state === 'active'
+        ? supabase.auth.startAutoRefresh()
+        : supabase.auth.stopAutoRefresh();
+      Promise.resolve(operation).catch(error => {
+        console.warn('LadyGo auth refresh lifecycle update failed:', error?.message || error);
+      });
+    } catch (error) {
+      console.warn('LadyGo auth refresh lifecycle update failed:', error?.message || error);
+    }
+  };
+
+  try {
+    syncAuthRefreshWithAppState(AppState.currentState || 'active');
+    AppState.addEventListener('change', syncAuthRefreshWithAppState);
+  } catch (error) {
+    console.warn('LadyGo auth lifecycle listener could not start:', error?.message || error);
+  }
+}
