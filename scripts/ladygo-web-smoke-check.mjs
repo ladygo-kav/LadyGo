@@ -20,7 +20,7 @@ for (const declaration of callbackDeclarations) {
   const callbackName = declaration[1];
   const beforeInitialization = app.slice(0, declaration.index);
   assert.ok(!new RegExp('\\b' + callbackName + '\\b').test(beforeInitialization),
-    \`Callback \${callbackName} must be declared before any earlier render-time reference.\`);
+    'Callback ' + callbackName + ' must be declared before any earlier render-time reference.');
 }
 
 assert.equal(config.expo.web.bundler, 'metro');
