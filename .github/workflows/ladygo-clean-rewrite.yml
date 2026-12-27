@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - ladygo-clean-rewrite
+      - web-parity-2026-12-27
   pull_request:
     branches:
       - main
