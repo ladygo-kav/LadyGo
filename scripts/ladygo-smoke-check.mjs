@@ -84,7 +84,7 @@ assert.ok(app.includes("from('notifications')") && app.includes("read_at"), 'Not
 assert.ok(app.includes('const result = await findAddresses(searchText)') && !app.includes('let searchOrigin = pickup') && !app.includes('findAddresses(query, searchOrigin)'), 'Typed address lookup is independent of handset GPS and can search the full service region');
 assert.ok(app.includes("const [pickupText, setPickupText] = useState('')"), 'Pickup field does not default to the misleading My Location label');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit');
-assert.ok(!app.includes('Точка на карте ('), 'Pickup and destination fields never display raw GPS coordinates as an address');
+assert.ok(app.includes('Точка на карте (') && app.includes('reverseGeocodeAddress(point)'), 'If Yandex cannot name a building, the selected pickup/destination coordinates remain usable for ordering');
 assert.ok(app.includes("from './YandexMapkit'") && nativeMapAdapter.includes("from 'expo-yandex-mapkit'") && app.includes('YandexMapView') && app.includes('trafficVisible={false}') && app.includes('strokeColor="#2563EB"'), 'Platform adapter keeps native Android rendering on Yandex MapKit with traffic hidden and a blue route distinct from green branding');
 assert.ok(app.includes('onMapLoaded') && app.includes('onMapReady') && app.includes("setMapLoadState('loaded')"), 'Map loading and ready states use native Yandex MapKit events');
 assert.ok(app.includes('cameraRef.current.fitMarkers') && app.includes('cameraRef.current?.setCenter') && app.includes('cameraRef.current?.setZoom'), 'Yandex MapKit camera frames routes, follows GPS and supports zoom controls');
@@ -215,11 +215,11 @@ assert.ok(app.includes('contentContainerStyle={st.adminTabs}') && app.includes('
 assert.ok(app.includes('showsHorizontalScrollIndicator={false}') && app.includes('width:136') && app.includes('minHeight:112'), 'Passenger tariffs use a horizontally scrollable selection row with compact cards on narrow phones');
 assert.ok(!app.includes("from('demo_orders')") && !app.includes('ТЕСТОВАЯ КАРТОЧКА ВОДИТЕЛЯ'), 'Production passenger/admin history does not show demo orders or simulated drivers');
 assert.ok(app.includes('tg: @acyma'), 'About/footer includes the requested author credit');
-assert.ok(app.includes('yandexSuggest') && app.includes('suggestWords: false'), 'Address suggestions use Yandex native search with local user-position bias');
-assert.ok(app.includes('userPosition: { latitude: Number(origin.latitude), longitude: Number(origin.longitude) }') && app.includes("types: ['geo']") && app.includes('localStreetSearch && distanceKm > 80') && app.includes('distanceBetweenCoordinatesKm'), 'Yandex street results are constrained to the local area while explicit intercity destinations remain searchable');
+assert.ok(app.includes('yandexSuggest') && app.includes('suggestWords: false') && !app.includes('userPosition: { latitude: Number(origin.latitude)'), 'Address suggestions use Yandex without GPS-based geographic bounds');
+assert.ok(app.includes("types: ['geo']") && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Yandex search returns addresses outside the current GPS city without a hard radius cutoff');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit only');
 assert.ok(!app.includes('Location.geocodeAsync(') && app.includes('yandexSearchText'), 'Forward address search uses Yandex MapKit search only and returns an empty result on failure');
-assert.ok(!app.includes('Точка на карте ('), 'Address fields never show raw GPS coordinates as a substitute for an address');
+assert.ok(app.includes('Точка на карте (') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points can be used to calculate and submit a route when reverse geocoding has no building name');
 assert.ok(app.includes('yandexSuggest') && app.includes('.slice(0, 10)'), 'Yandex address suggestions are bounded to ten native results');
 assert.ok(app.includes("from('saved_places')"), 'Saved places load, rename, and delete through the user-owned Supabase table');
 assert.ok(app.includes('function normalizeRussianNationalPhone') && app.includes("const [phoneDigitsInput, setPhoneDigitsInput] = useState('')"), 'Phone entry stores the national ten digits separately from the fixed +7 prefix');
