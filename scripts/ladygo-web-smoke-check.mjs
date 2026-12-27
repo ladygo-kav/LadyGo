@@ -38,6 +38,8 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('maps.geocode') && mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
+assert.ok(mapWeb.includes('const coordinates = [latitude, longitude]') && mapWeb.includes('geocode(coordinates'), 'Reverse geocoding passes the coordinate tuple to Yandex Geocoder');
+assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
 assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
 assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Yandex Geosuggest is configured as a separately enabled service');
 assert.ok(mapWeb.includes('route?.geometry') && mapWeb.includes('geometry?.getCoordinates?.()'), 'Yandex routing geometry is read from the route geometry');
