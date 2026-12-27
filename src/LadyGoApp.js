@@ -955,7 +955,7 @@ export default function LadyGoApp() {
   const [route, setRoute] = useState([]);
   const [routeInfo, setRouteInfo] = useState(null);
   const [tariff, setTariff] = useState('economy');
-  const expandedMapHeight = Math.round(Math.min(430, Math.max(260, Dimensions.get('window').height * 0.40)));
+  const expandedMapHeight = Math.round(Math.min(620, Math.max(300, (Dimensions.get('window').height - 145) * 0.60)));
   const mapHeight = useRef(new Animated.Value(expandedMapHeight)).current;
   const animateMapHeight = useCallback((collapsed) => {
     Animated.spring(mapHeight, { toValue: collapsed ? 124 : expandedMapHeight, useNativeDriver: false, speed: 16, bounciness: 2 }).start();
@@ -4021,7 +4021,7 @@ export default function LadyGoApp() {
       ? <DriverOfferAudio key={incomingOffer.offer_id} />
       : null}
     <StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/>
-    <View style={[st.topbar, (profile?.role === 'driver' || profile?.role === 'admin' || profile?.is_super_admin) && st.topbarWithMode, tab === 'ride' && st.topbarOverlay]}><View style={st.brandBlock}><View style={st.topLogo}><Text style={st.topLogoText}>L</Text></View><View><Text style={st.logoSmall}>LadyGo</Text><Text style={st.topSub}>Поездки с заботой</Text></View></View>
+    <View style={[st.topbar, (profile?.role === 'driver' || profile?.role === 'admin' || profile?.is_super_admin) && st.topbarWithMode, tab === 'ride' && st.topbarOverlay]}><View style={st.brandBlock}><View style={st.topLogo}><Text style={st.topLogoText}>L</Text></View><View><Text style={st.logoSmall}>LadyGo</Text>{Platform.OS === 'web' ? <TouchableOpacity accessibilityRole="link" accessibilityLabel="Скачать приложение LadyGo для Android" onPress={() => window.location.assign('https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk')} style={{alignSelf:'flex-start',marginTop:2,paddingHorizontal:8,paddingVertical:4,borderRadius:9,backgroundColor:'#E8F4EB'}}><Text style={{color:P.green,fontSize:10,fontWeight:'900'}}>Скачать приложение ↓</Text></TouchableOpacity> : <Text style={st.topSub}>Поездки с заботой</Text>}</View></View>
       {profile?.role === 'driver' && <View style={st.modeSwitch}>
         <TouchableOpacity onPress={() => setTab('ride')} style={[st.modeOption, tab !== 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="pin" size={16} color={tab !== 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab !== 'driver' && st.modeTextActive]}>Пассажир</Text></View></TouchableOpacity>
         <TouchableOpacity onPress={() => { setTab('driver'); loadDriverOrders(); }} style={[st.modeOption, tab === 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="car" size={17} color={tab === 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab === 'driver' && st.modeTextActive]}>Водитель</Text></View></TouchableOpacity>
