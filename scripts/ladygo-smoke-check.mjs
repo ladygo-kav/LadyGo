@@ -365,5 +365,7 @@ assert.ok(app.includes('Заказать поездку') && app.includes('Ук�
 
 assert.ok(app.includes('coordinateQuery = latitude.toFixed(6)') && app.includes('yandexSearchText(coordinateQuery'), 'Location reverse geocoding retries through the official Yandex coordinate geocoder when point lookup returns no address');
 
-const androidWorkflow = read('.github/workflows/android-apk.yml');
-assert.ok(androidWorkflow.includes("github.event.head_commit.modified") && androidWorkflow.includes("github.event.head_commit.added"), 'Android APK build detects release source changes in squash-merge push events');
+const androidBuildWorkflowCheck = read('.github/workflows/android-apk.yml');
+assert.ok(androidBuildWorkflowCheck.includes("github.event.head_commit.modified") && androidBuildWorkflowCheck.includes("github.event.head_commit.added"), 'Android APK build detects release source changes in squash-merge push events');
+
+assert.ok(app.includes('{...mapPanResponder.panHandlers}') && app.includes('onMoveShouldSetPanResponder'), 'Passenger booking sheet handle supports vertical drag to resize the map');
