@@ -103,9 +103,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.51', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000015, 'Android versionCode supports in-place updates from legacy installs');
-assert.equal(packageJson.version, '1.17.51', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.52', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000016, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(packageJson.version, '1.17.52', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -305,8 +305,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.51', 'Android app version includes preorder scrolling and startup workspace fixes');
-assert.equal(config.expo.android.versionCode, 2000000015, 'Android version code increments for the 1.17.48 release');
+assert.equal(config.expo.version, '1.17.52', 'Android app version includes preorder scrolling and startup workspace fixes');
+assert.equal(config.expo.android.versionCode, 2000000016, 'Android version code increments for the 1.17.48 release');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -342,3 +342,18 @@ assert.ok(app.includes('profile?.id !== session.user.id') && app.includes('По�
 assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:24'), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
 assert.ok(app.includes('navIcon: { width: 46, height: 36') && app.includes('minHeight: 64') && app.includes('minHeight: 60'), 'Main navigation and menu rows are visually more compact without losing accessible hit-area height');
 assert.ok(ui.includes('actionButton: { minHeight: 50') && theme.includes('sizes: { touch: 48, button: 50'), 'Shared action buttons are compact while preserving the 48dp touch-target token');
+
+
+const androidSignOut = app.match(/const signOut = async \(\) => \{([\s\S]*?)\n  \};/);
+assert.ok(androidSignOut, 'Android account logout handler exists');
+assert.ok(androidSignOut[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Android logout ends only the current Supabase session');
+assert.ok(!androidSignOut[1].includes('setAuthMode'), 'Android logout does not call an undefined auth-mode setter');
+assert.ok(androidSignOut[1].includes('setSession(null)') && androidSignOut[1].includes('setProfile(null)'), 'Android logout clears the active session and profile');
+assert.ok(androidSignOut[1].includes('setRegister(false)') && androidSignOut[1].includes('setLoginWithEmail(false)') && androidSignOut[1].includes('setPasswordRecoveryMode(false)'), 'Android logout resets registration, email-login and recovery modes');
+assert.ok(/supabase\.auth\.signInWithPassword\(\{\s*email: normalizedEmail,\s*password\s*\}\)/.test(app) && app.includes("supabase.functions.invoke('phone-password-login'"), 'Android preserves both email/password and phone/password login');
+assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes("Linking.addEventListener('url'") && app.includes('Linking.getInitialURL()') && app.includes("supabase.auth.exchangeCodeForSession(code)"), 'Android password recovery handles both cold-start and warm deep links');
+
+
+assert.ok(app.includes("supabase.auth.signOut({ scope: 'local' })") && app.includes("supabase.auth.getSession()"), 'Logout removes and verifies the persisted local Supabase session');
+assert.ok(app.includes("supabase.auth?.storageKey") && app.includes("authStorage.removeItem(authStorageKey)"), 'Web logout clears only the Supabase auth storage key if a stale session remains');
+assert.ok(app.includes("window.location.replace(window.location.pathname + window.location.search)"), 'Web logout reloads the app only after confirming the session is absent');
