@@ -58,7 +58,22 @@ jobs:
           HOME_CODE=$?
           add_report "APEX HTTPS: exit=$HOME_CODE result=$HOME_OUTPUT"
           if [ "$HOME_CODE" -eq 0 ] && printf '%s' "$HOME_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/'; then
-            if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html && grep -q 'id="root"' /tmp/ladygo-home.html && grep -q '_expo/static/js/web/' /tmp/ladygo-home.html; then pass "ladygo-kav.ru serves the built LadyGo passenger/admin web app over HTTPS."; else fail "HTTPS returned a page without the expected LadyGo app bundle."; fi
+            if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html \
+              && grep -q 'id="root"' /tmp/ladygo-home.html \
+              && grep -Eq 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-home.html \
+              && grep -Fq 'https://ladygo-kav.ru/' /tmp/ladygo-home.html; then
+              pass "ladygo-kav.ru serves the branded LadyGo passenger/admin app shell with canonical metadata over HTTPS."
+              BUNDLE_PATH="$(grep -Eo 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-home.html | head -n 1 | sed 's/^src="//')"
+              BUNDLE_URL="https://ladygo-kav.ru$BUNDLE_PATH"
+              BUNDLE_CODE="$(curl -sS --max-time 35 -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
+              if [ "$BUNDLE_CODE" = "200" ] && grep -Fq 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk' /tmp/ladygo-bundle.js && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
+                pass "Browser bundle contains the top APK download action and canonical app-update endpoint."
+              else
+                fail "LadyGo JavaScript bundle is missing, or does not contain its APK download and update destinations (HTTP $BUNDLE_CODE)."
+              fi
+            else
+              fail "HTTPS returned a page without the branded LadyGo app shell, root element, bundle reference or canonical metadata."
+            fi
           else
             fail "ladygo-kav.ru did not return HTTP 200 over HTTPS: $HOME_OUTPUT."
           fi
@@ -120,7 +135,7 @@ jobs:
 
           MOBILE_CODE="$(curl -sS --max-time 25 -A 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' -o /tmp/ladygo-mobile.html -w '%{http_code}' https://ladygo-kav.ru/ 2>&1)"
           add_report "ANDROID USER-AGENT: $MOBILE_CODE"
-          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the LadyGo web app."; else fail "Android user-agent web app check failed."; fi
+          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-mobile.html && grep -q 'id="root"' /tmp/ladygo-mobile.html && grep -Eq 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the branded LadyGo web app shell."; else fail "Android user-agent web app check failed."; fi
 
           printf '%s' "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           {
