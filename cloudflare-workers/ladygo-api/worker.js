@@ -16,7 +16,11 @@ function cors(origin) {
   if (origin && ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
   return headers;
 }
-addEventListener("fetch", event => event.respondWith(handle(event.request)));
+export default {
+  async fetch(request) {
+    return handle(request);
+  }
+};
 async function handle(request) {
   const incoming = new URL(request.url);
   if (incoming.pathname === "/healthz") return new Response("ok", {headers: {"content-type":"text/plain","cache-control":"no-store"}});
