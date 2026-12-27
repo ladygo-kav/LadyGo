@@ -357,3 +357,8 @@ assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.orig
 assert.ok(app.includes("supabase.auth.signOut({ scope: 'local' })") && app.includes("supabase.auth.getSession()"), 'Logout removes and verifies the persisted local Supabase session');
 assert.ok(app.includes("supabase.auth?.storageKey") && app.includes("authStorage.removeItem(authStorageKey)"), 'Web logout clears only the Supabase auth storage key if a stale session remains');
 assert.ok(app.includes("window.location.replace(window.location.pathname + window.location.search)"), 'Web logout reloads the app only after confirming the session is absent');
+
+assert.ok(app.includes('mapLoadError') && app.includes('onMapError='), 'Map initialization errors reach the shared passenger UI');
+assert.ok(app.includes("Math.max(260, Dimensions.get('window').height * 0.40)") && app.includes('collapsed ? 124'), 'Passenger map starts at a compact responsive height and can expand');
+assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !app.includes("borderTopColor:'#E8EEE9',gap:7}"), 'Booking action is scrollable inside the route sheet rather than fixed over address fields');
+assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
