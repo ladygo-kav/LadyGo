@@ -89,7 +89,8 @@ async function openLadyGoNavigator(order, currentLocation) {
 // A slow mobile connection must never create overlapping background GPS requests.
 let ladyGoLocationTaskInFlight = false;
 let ladyGoLocationTaskLastStartedAt = 0;
-TaskManager.defineTask(LADYGO_DRIVER_LOCATION_TASK, async ({ data, error }) => {
+try {
+  TaskManager.defineTask(LADYGO_DRIVER_LOCATION_TASK, async ({ data, error }) => {
   if (error) {
     console.warn('LadyGo background location task failed:', error.message || error);
     return;
@@ -113,9 +114,13 @@ TaskManager.defineTask(LADYGO_DRIVER_LOCATION_TASK, async ({ data, error }) => {
   } finally {
     ladyGoLocationTaskInFlight = false;
   }
-});
+  });
+} catch (taskRegistrationError) {
+  console.warn('LadyGo background location task registration failed:', taskRegistrationError?.message || taskRegistrationError);
+}
 
-Notifications.setNotificationHandler({
+try {
+  Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowAlert: true,
     shouldPlaySound: true,
@@ -123,7 +128,10 @@ Notifications.setNotificationHandler({
     shouldShowBanner: true,
     shouldShowList: true
   })
-});
+  });
+} catch (notificationSetupError) {
+  console.warn('LadyGo notification handler setup failed:', notificationSetupError?.message || notificationSetupError);
+}
 
 
 function LineIcon({ name, size = 24, color = '#16834B' }) {
