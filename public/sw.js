@@ -1,4 +1,4 @@
-const CACHE='ladygo-app-shell-v2';
+const CACHE='ladygo-app-shell-v3';
 const SHELL=['/','/index.html','/manifest.webmanifest','/favicon.svg','/icon.png','/download.html','/privacy.html'];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).catch(()=>undefined));
