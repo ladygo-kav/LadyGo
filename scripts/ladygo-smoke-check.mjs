@@ -362,3 +362,5 @@ assert.ok(app.includes('mapLoadError') && app.includes('onMapError='), 'Map init
 assert.ok(app.includes("Math.max(260, Dimensions.get('window').height * 0.40)") && app.includes('collapsed ? 124'), 'Passenger map starts at a compact responsive height and can expand');
 assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !app.includes("borderTopColor:'#E8EEE9',gap:7}"), 'Booking action is scrollable inside the route sheet rather than fixed over address fields');
 assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
+
+assert.ok(app.includes('coordinateQuery = latitude.toFixed(6)') && app.includes('yandexSearchText(coordinateQuery'), 'Location reverse geocoding retries through the official Yandex coordinate geocoder when point lookup returns no address');
