@@ -2997,7 +2997,7 @@ export default function LadyGoApp() {
     setBusy(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(recoveryEmail, {
-        redirectTo: 'ladygo://reset-password'
+        redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'
       });
       if (error) throw error;
       setShowRecoveryEmail(false);
