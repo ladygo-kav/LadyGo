@@ -386,6 +386,34 @@ async function unwrapFunctionError(error) {
   return error;
 }
 
+async function unwrapAuthFunctionError(error) {
+  const response = error?.context;
+  const status = Number(response?.status) || 0;
+  let body = '';
+
+  if (response && typeof response.clone === 'function') {
+    try { body = await response.clone().text(); } catch (_) {}
+    if (status === 401) return new Error('Номер телефона или пароль указаны неверно.');
+    if (status === 429) return new Error('Слишком много попыток входа. Подожди 10 минут и попробуй снова.');
+    if (status === 404) return new Error('Маршрут сервера входа не найден. Повтори попытку через резервное подключение.');
+    if (status === 403) return new Error('Шлюз отклонил запрос входа. Повтори попытку через резервное подключение.');
+    if (status >= 500) return new Error('Сервер входа временно недоступен (HTTP ' + status + '). Повтори попытку.');
+    if (body) {
+      try {
+        const payload = JSON.parse(body);
+        const message = payload?.error || payload?.message || payload?.details;
+        if (message) return new Error(String(message));
+      } catch (_) {
+        if (body.length <= 360) return new Error(body);
+      }
+    }
+  }
+
+  if (error?.name === 'FunctionsFetchError') return new Error('Network request failed');
+  if (error?.name === 'FunctionsRelayError') return new Error('Не удалось связаться с сервером входа. Проверь подключение и повтори попытку.');
+  return error instanceof Error ? error : new Error('Не удалось выполнить вход. Повтори попытку.');
+}
+
 async function buildRoadRoute(points) {
   if (!Array.isArray(points) || points.length < 2 || points.length > 6) throw new Error('Для маршрута требуется от двух до шести точек.');
   const normalized = points.map(point => ({ latitude: Number(point?.latitude), longitude: Number(point?.longitude) }));
@@ -3008,7 +3036,13 @@ export default function LadyGoApp() {
             }
           }
         });
-        if (result.error) throw result.error;
+        if (result.error) {
+          const signupFailure = String(result.error.message || result.error).toLowerCase();
+          if (/database error saving new user|unexpected_failure|duplicate key|23505/.test(signupFailure)) {
+            throw new Error('Сервер отклонил создание нового профиля. Этот номер уже может быть привязан к действующему аккаунту. Для существующего аккаунта используй «Войти» — второй профиль на тот же номер не создаётся.');
+          }
+          throw result.error;
+        }
         authData = result.data;
       } else if (loginWithEmail) {
         // Email login provides an unambiguous route for legacy users whose
@@ -3024,13 +3058,7 @@ export default function LadyGoApp() {
           body: { phone: '+7' + phoneDigits, password }
         });
         if (loginResult.error) {
-          let serverMessage = '';
-          try {
-            const response = loginResult.error.context;
-            const payload = response?.clone ? await response.clone().json() : null;
-            serverMessage = typeof payload?.error === 'string' ? payload.error : '';
-          } catch (_) {}
-          throw new Error(serverMessage || 'Не удалось войти по номеру и паролю. Проверь данные и подключение к интернету.');
+          throw await unwrapAuthFunctionError(loginResult.error);
         }
         if (!loginResult.data?.access_token || !loginResult.data?.refresh_token) {
           throw new Error('Сервис входа вернул неполный ответ. Повтори попытку.');
@@ -3068,7 +3096,14 @@ export default function LadyGoApp() {
       setLegalExpanded(false);
       setShowRecoveryEmail(false);
     } catch (e) {
-      Alert.alert(register ? 'Не удалось создать аккаунт' : 'Не удалось войти', translateError(e));
+      const authErrorText = String(e?.message || e || '');
+      if (register && /этот номер уже может быть привязан к действующему аккаунту/i.test(authErrorText)) {
+        setRegister(false);
+        setLoginWithEmail(false);
+        Alert.alert('Номер уже используется', 'Этот номер нельзя зарегистрировать повторно. Переключил форму на «Войти». Введи номер +7 и пароль от существующего аккаунта.');
+      } else {
+        Alert.alert(register ? 'Не удалось создать аккаунт' : 'Не удалось войти', translateError(e));
+      }
     } finally {
       setBusy(false);
       setAuthFinalizing(false);
