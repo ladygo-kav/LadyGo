@@ -339,7 +339,7 @@ assert.ok(app.includes('const profileLoadSequenceRef = useRef(0)') && app.includ
 assert.ok(app.includes("profile?.id !== session?.user?.id || profile?.is_super_admin !== true") && app.includes('const eventSequence = ++authEventSequenceRef.current'), 'Super-admin RPC requires a profile that belongs to the current authenticated session');
 
 assert.ok(app.includes('profile?.id !== session.user.id') && app.includes('Подготавливаем ваш профиль…') && app.includes('Повторить'), 'Signed-in users never see an empty navigation shell while their role/profile is loading; a failed fetch provides retry');
-assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:24'), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
+assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:30') && app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1"), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
 assert.ok(app.includes('navIcon: { width: 46, height: 36') && app.includes('minHeight: 64') && app.includes('minHeight: 60'), 'Main navigation and menu rows are visually more compact without losing accessible hit-area height');
 assert.ok(ui.includes('actionButton: { minHeight: 50') && theme.includes('sizes: { touch: 48, button: 50'), 'Shared action buttons are compact while preserving the 48dp touch-target token');
 
