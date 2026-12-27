@@ -4583,14 +4583,14 @@ export default function LadyGoApp() {
           <StatusPill label={appSettings.camera === 'granted' ? 'Разрешено' : appSettings.camera === 'denied' ? 'Запрещено' : 'По запросу'} tone={appSettings.camera === 'granted' ? 'success' : appSettings.camera === 'denied' ? 'warning' : 'neutral'}/>
         </View>
         <Text style={st.settingsDescription}>Камера не запрашивается автоматически. Разрешение появится при первом создании фото.</Text>
-      </SurfaceCard>
+      </SurfaceCard>}
       <SurfaceCard style={st.settingsCard}>
         <Text style={st.settingsTitle}>Сведения о приложении</Text>
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Версия</Text><Text style={st.settingsValue}>{Constants.expoConfig?.version || Constants.nativeApplicationVersion || '—'}</Text></View>
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Картографический сервис</Text><Text style={st.settingsValue}>Яндекс Карты</Text></View>
         <View style={st.rowBetween}><Text style={st.settingsDescription}>Регион сервиса</Text><Text style={st.settingsValue}>Кавказ</Text></View>
         <TouchableOpacity style={st.settingsAction} onPress={() => Platform.OS === 'web' ? Alert.alert('Настройки браузера', 'Измените разрешение геолокации или уведомлений через настройки сайта в адресной строке браузера.') : Linking.openSettings()}><Text style={st.settingsActionText}>Открыть системные настройки LadyGo</Text></TouchableOpacity>
-      </SurfaceCard>}
+      </SurfaceCard>
     </ScrollView>}
     {tab === 'support' && <ScrollView contentContainerStyle={st.pageContent} keyboardShouldPersistTaps="handled">
       <ScreenHeader eyebrow="Мы на связи" title="Поддержка" subtitle="Опиши вопрос — обращение попадёт в систему"/>
