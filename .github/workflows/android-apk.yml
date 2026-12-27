@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || contains(toJSON(github.event.commits), 'app.json') || contains(toJSON(github.event.commits), 'src/LadyGoApp.js') || contains(toJSON(github.event.commits), 'src/platform.native.js') || contains(toJSON(github.event.commits), 'src/YandexMapkit.native.js') || contains(toJSON(github.event.commits), 'package.json') || contains(toJSON(github.event.commits), 'android/')
+    if: github.event_name == 'workflow_dispatch' || contains(toJSON(github.event.commits), 'app.json') || contains(toJSON(github.event.commits), 'src/LadyGoApp.js') || contains(toJSON(github.event.commits), 'src/platform.native.js') || contains(toJSON(github.event.commits), 'src/YandexMapkit.native.js') || contains(toJSON(github.event.commits), 'package.json') || contains(toJSON(github.event.commits), 'android/') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && (contains(toJSON(github.event.head_commit.modified), 'app.json') || contains(toJSON(github.event.head_commit.added), 'app.json') || contains(toJSON(github.event.head_commit.modified), 'src/LadyGoApp.js') || contains(toJSON(github.event.head_commit.added), 'src/LadyGoApp.js') || contains(toJSON(github.event.head_commit.modified), 'package.json') || contains(toJSON(github.event.head_commit.added), 'package.json')))
     name: Build LadyGo APK
     runs-on: ubuntu-latest
     timeout-minutes: 60

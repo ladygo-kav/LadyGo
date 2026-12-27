@@ -473,13 +473,30 @@ async function reverseGeocodeAddress(point) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return '';
+  const coordinateQuery = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   try {
-    const results = await yandexSearchPoint({ latitude, longitude }, { resultPageSize: 1, zoom: 16 });
-    return formatStreetFirstAddress(results?.[0]);
+    const results = await withLocationTimeout(
+      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 1, zoom: 16 }),
+      'Yandex reverse geocoding timed out',
+      9000
+    );
+    const address = formatStreetFirstAddress(results?.[0]);
+    if (address) return address;
   } catch (error) {
-    console.warn('LadyGo Yandex reverse geocoding failed:', error?.message || error);
-    return '';
+    console.warn('LadyGo Yandex reverse geocoding failed; trying coordinate geocoder:', error?.message || error);
   }
+  try {
+    const fallback = await withLocationTimeout(
+      yandexSearchText(coordinateQuery, { searchTypes: ['geo'], resultPageSize: 1, zoom: 16 }),
+      'Yandex coordinate geocoding timed out',
+      9000
+    );
+    const address = formatStreetFirstAddress(fallback?.[0]);
+    if (address) return address;
+  } catch (error) {
+    console.warn('LadyGo Yandex coordinate geocoding fallback failed:', error?.message || error);
+  }
+  return '';
 }
 
 function distanceBetweenCoordinatesKm(a, b) {
@@ -614,6 +631,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
   const [zoom, setZoom] = useState(15);
   const [is3D, setIs3D] = useState(false);
   const [mapLoadState, setMapLoadState] = useState('loading');
+  const [mapLoadError, setMapLoadError] = useState('');
   const [mapAttempt, setMapAttempt] = useState(0);
   const [nativeRoute, setNativeRoute] = useState([]);
   const mapCenter = driverLocation || pickup || destination || { latitude: 43.9052, longitude: 42.7168 };
@@ -678,7 +696,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
     destination?.longitude, destinationStops, driverLocation?.latitude, driverLocation?.longitude,
     validRoute.length, is3D]);
 
-  const retryMap = () => { setMapLoadState('loading'); setMapAttempt(value => value + 1); };
+  const retryMap = () => { setMapLoadError(''); setMapLoadState('loading'); setMapAttempt(value => value + 1); };
   const handleLocate = async () => {
     const point = await onLocate?.();
     const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
@@ -705,8 +723,9 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
       tiltGesturesEnabled={false}
       minZoom={3}
       maxZoom={20}
-      onMapReady={() => setMapLoadState('loaded')}
-      onMapLoaded={() => setMapLoadState('loaded')}
+      onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
+      onMapLoaded={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
+      onMapError={Platform.OS === 'web' ? error => { const message = String(error?.message || error || 'Не удалось инициализировать Яндекс Карты'); setMapLoadError(message); setMapLoadState('failed'); console.warn('LadyGo Yandex map initialization failed:', message); } : undefined}
       onMapPress={event => {
         if (!allowPickDestination || !pickingDestination || !onPickDestination) return;
         const point = event?.nativeEvent?.point;
@@ -744,7 +763,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
     }}>
       {mapLoadState !== 'failed' && <ActivityIndicator color={P.green}/>}
       <Text style={{ color: P.ink, fontSize: 13, fontWeight: '700', textAlign: 'center' }}>
-        {mapLoadState === 'failed' ? 'Яндекс Карты пока не ответили. Повторите загрузку.' : 'Загружаем Яндекс Карты…'}
+        {mapLoadState === 'failed' ? (mapLoadError ? 'Яндекс Карты не загрузились. ' + mapLoadError : 'Яндекс Карты пока не ответили. Повторите загрузку.') : 'Загружаем Яндекс Карты…'}
       </Text>
       {mapLoadState === 'failed' && <TouchableOpacity onPress={retryMap} accessibilityRole="button"
         style={{ minHeight: 46, minWidth: 150, paddingHorizontal: 18, borderRadius: 14, backgroundColor: P.green, alignItems: 'center', justifyContent: 'center' }}>
@@ -936,10 +955,10 @@ export default function LadyGoApp() {
   const [route, setRoute] = useState([]);
   const [routeInfo, setRouteInfo] = useState(null);
   const [tariff, setTariff] = useState('economy');
-  const expandedMapHeight = Math.round(Math.min(520, Math.max(340, Dimensions.get('window').height * 0.56)));
+  const expandedMapHeight = Math.round(Math.min(430, Math.max(260, Dimensions.get('window').height * 0.40)));
   const mapHeight = useRef(new Animated.Value(expandedMapHeight)).current;
   const animateMapHeight = useCallback((collapsed) => {
-    Animated.spring(mapHeight, { toValue: collapsed ? 170 : expandedMapHeight, useNativeDriver: false, speed: 16, bounciness: 2 }).start();
+    Animated.spring(mapHeight, { toValue: collapsed ? 124 : expandedMapHeight, useNativeDriver: false, speed: 16, bounciness: 2 }).start();
   }, [mapHeight, expandedMapHeight]);
   const mapPanResponder = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => false,
@@ -4014,9 +4033,9 @@ export default function LadyGoApp() {
     </View>
     {tab === 'ride' && profile?.role === 'passenger' && !profile?.is_super_admin && !passengerHasActiveTrip && <View style={{ flex: 1, backgroundColor: '#F4F7F4' }}>
       <MapPanel pickup={pickup} destination={destination} destinationStops={destinationStops} route={route} onLocate={locate} onPickDestination={pickDestinationOnMap} pickingDestination={pickingDestination} mapHeight={mapHeight}/>
-      <ScrollView ref={scheduleScrollRef} style={st.sheet} contentContainerStyle={[st.sheetContent,{paddingTop:10,paddingBottom:24,gap:14,flexGrow:1}]} nestedScrollEnabled scrollEnabled removeClippedSubviews={false} scrollEventThrottle={16} onContentSizeChange={() => { if (scheduleEnabled && scheduleScrollPendingRef.current) { scheduleScrollPendingRef.current = false; requestAnimationFrame(() => scheduleScrollRef.current?.scrollToEnd({ animated: true })); } }} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentScreen} colors={[P.green]} tintColor={P.green}/>}>
-        <View style={{alignItems:'center',paddingTop:1,gap:7}}>
-          <View style={{width:38,height:4,borderRadius:4,backgroundColor:'#D8E1DA'}}/>
+      <ScrollView ref={scheduleScrollRef} style={st.sheet} contentContainerStyle={[st.sheetContent,{paddingTop:14,paddingBottom:30,gap:16,flexGrow:1}]} nestedScrollEnabled scrollEnabled removeClippedSubviews={false} scrollEventThrottle={16} onContentSizeChange={() => { if (scheduleEnabled && scheduleScrollPendingRef.current) { scheduleScrollPendingRef.current = false; requestAnimationFrame(() => scheduleScrollRef.current?.scrollToEnd({ animated: true })); } }} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentScreen} colors={[P.green]} tintColor={P.green}/>}>
+        <View {...mapPanResponder.panHandlers} style={{alignItems:'center',paddingTop:1,paddingBottom:5,gap:7,minHeight:30,justifyContent:'center'}}>
+          <View style={{width:42,height:5,borderRadius:4,backgroundColor:'#C9D8CE'}}/>
           <View style={{width:'100%',flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
             <View>
               <Text style={{color:P.ink,fontSize:23,fontWeight:'900',letterSpacing:-0.5}}>Куда едем?</Text>
@@ -4029,13 +4048,13 @@ export default function LadyGoApp() {
           </View>
         </View>
 
-        <View style={{backgroundColor:'#FFFFFF',borderRadius:22,padding:14,borderWidth:1,borderColor:'#E7EEE8',gap:2}}>
+        <View style={{backgroundColor:'#FFFFFF',borderRadius:24,padding:17,borderWidth:1,borderColor:'#E7EEE8',gap:5}}>
           <View style={{flexDirection:'row',alignItems:'center',gap:10}}>
             <View style={{width:25,alignItems:'center',gap:4}}>
               <View style={{width:10,height:10,borderRadius:5,borderWidth:2,borderColor:P.green,backgroundColor:'#FFFFFF'}}/>
               <View style={{width:2,height:24,backgroundColor:'#C8D9CD'}}/>
             </View>
-            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('pickup');setQuery('');}} style={{flex:1,minHeight:50,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
+            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('pickup');setQuery('');}} style={{flex:1,minHeight:58,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
               <Text style={{color:P.muted,fontSize:10,fontWeight:'800',letterSpacing:0.7}}>ОТКУДА</Text>
               <Text numberOfLines={1} style={{color:pickupText?P.ink:'#9AA59D',fontSize:15,fontWeight:'700',marginTop:4}}>{pickupText||'Укажите адрес подачи'}</Text>
             </TouchableOpacity>
@@ -4047,7 +4066,7 @@ export default function LadyGoApp() {
             <View style={{width:25,alignItems:'center'}}>
               <View style={{width:10,height:10,borderRadius:2,backgroundColor:P.green}}/>
             </View>
-            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('destination');setQuery('');}} style={{flex:1,minHeight:50,justifyContent:'center'}}>
+            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('destination');setQuery('');}} style={{flex:1,minHeight:58,justifyContent:'center'}}>
               <Text style={{color:P.muted,fontSize:10,fontWeight:'800',letterSpacing:0.7}}>КУДА</Text>
               <Text numberOfLines={1} style={{color:destinationText?P.ink:'#9AA59D',fontSize:15,fontWeight:'700',marginTop:4}}>{destinationText||'Куда поедем?'}</Text>
             </TouchableOpacity>
@@ -4144,13 +4163,13 @@ export default function LadyGoApp() {
             </TouchableOpacity>
           </View>
         </View>
+        <View style={{paddingTop:14,paddingBottom:12,gap:8}}>
+          <TouchableOpacity style={[st.primaryBtn,{minHeight:54,borderRadius:15,backgroundColor:P.green},(!pickup||!destination||!quoteReady||busy)&&st.disabled]} onPress={createOrder} disabled={!pickup||!destination||!quoteReady||busy} accessibilityRole="button">
+            {busy?<ActivityIndicator color="#FFFFFF"/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}}><Text style={{color:'#FFFFFF',fontSize:15,fontWeight:'900'}}>{quoteReady?'Заказать поездку':'Укажите маршрут для расчёта'}</Text>{quoteReady&&<Text style={{color:'#FFFFFF',fontSize:16,fontWeight:'900'}}>· {fmt(quotedFare)}</Text>}</View>}
+          </TouchableOpacity>
+          <Text style={{color:P.muted,fontSize:10,lineHeight:15,textAlign:'center'}}>Водитель увидит детали заказа, стоимость пассажиру до завершения поездки не раскрывается.</Text>
+        </View>
       </ScrollView>
-      <View style={{paddingHorizontal:14,paddingTop:8,paddingBottom:8,backgroundColor:'#FFFFFF',borderTopWidth:1,borderTopColor:'#E8EEE9',gap:7}}>
-        <TouchableOpacity style={[st.primaryBtn,{minHeight:48,borderRadius:13,backgroundColor:P.green},(!pickup||!destination||!quoteReady||busy)&&st.disabled]} onPress={createOrder} disabled={!pickup||!destination||!quoteReady||busy} accessibilityRole="button">
-          {busy?<ActivityIndicator color="#FFFFFF"/>:<View style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}}><Text style={{color:'#FFFFFF',fontSize:14,fontWeight:'900'}}>{quoteReady?'Заказать поездку':'Укажите маршрут для расчёта'}</Text>{quoteReady&&<Text style={{color:'#FFFFFF',fontSize:15,fontWeight:'900'}}>· {fmt(quotedFare)}</Text>}</View>}
-        </TouchableOpacity>
-        <Text style={{color:P.muted,fontSize:10,textAlign:'center'}}>Водитель увидит детали заказа, стоимость пассажиру до завершения поездки не раскрывается.</Text>
-      </View>
     </View>}
     {(tab === 'orders' || (tab === 'ride' && passengerHasActiveTrip)) && passengerWorkspace && (!passengerHasActiveTrip ? <StatusScreenBoundary key="passenger-history-safe" screenLabel="passenger-history">
       <ScrollView contentContainerStyle={[st.pageContent,{flexGrow:1}]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentScreen} colors={[P.green]} tintColor={P.green}/>}>

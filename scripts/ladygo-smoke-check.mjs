@@ -103,9 +103,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.52', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000016, 'Android versionCode supports in-place updates from legacy installs');
-assert.equal(packageJson.version, '1.17.52', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.53', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000017, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(packageJson.version, '1.17.53', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -146,8 +146,8 @@ assert.ok(app.includes('class StatusScreenBoundary extends React.Component') && 
 assert.ok(app.includes('const cityAtStart = parts.length > 1') && app.includes('const variants = explicitCity ? [clean, explicitCity +'), 'Address search handles city before or after street and tries multiple Yandex query orders');
 assert.ok(app.includes('if (!found.size)') && app.includes('yandexSearchText(clean'), 'Address search falls back to direct Yandex geocoding when suggestions are empty');
 assert.ok(app.includes('trafficVisible={false}'), 'Yandex map disables green traffic overlay so the route remains visually distinct');
-assert.ok(app.includes("onMapReady={() => setMapLoadState('loaded')}"), 'Yandex map loading overlay clears as soon as the native map is ready');
-assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('return formatStreetFirstAddress(results?.[0]);'), 'Auto-detected GPS address puts the street/place name before the full locality address');
+assert.ok(app.includes("onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}"), 'Yandex map loading overlay clears as soon as the native map is ready');
+assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('yandexSearchPoint') && app.includes('yandexSearchText(coordinateQuery'), 'Auto-detected GPS address uses Yandex reverse geocoding and a coordinate-search fallback');
 assert.ok(app.includes('GPS position timeout') && app.includes('Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 1000 })'), 'Driver online uses a recent GPS fix when high-accuracy GPS times out');
 assert.ok(app.includes('Push registration runs separately') && app.includes('driver push registration deferred'), 'Expo push registration cannot block the driver online action');
 assert.ok(pricingService.includes('const allTariffsMultiplier=1.05') && pricingService.includes('minimumFareRub=190') && pricingService.includes('femaleFare*tariffMultiplier*allTariffsMultiplier') && pricingService.includes('all_tariffs_multiplier:allTariffsMultiplier'), 'All fares are 30% cheaper than the previous multiplier and keep a 190 RUB floor');
@@ -159,7 +159,7 @@ assert.ok(app.includes('quickPlacesBlock') && app.includes('savedPlaces.slice(0,
 assert.ok(!/VPN/i.test(app), 'No VPN prompts or references remain in app UI');
 assert.ok(!app.includes('Доступность карты зависит от сети') && !app.includes('карта не загрузилась'), 'No obsolete map-network warning remains in app UI');
 assert.ok(!/vehicle_year|год выпуска/i.test(app), 'Vehicle model year is removed completely from the app UI and client data payloads');
-assert.ok(app.includes('<MapPanel pickup={pickup}') && app.includes('mapHeight={mapHeight}') && app.includes('YandexMapView') && app.includes("expandedMapHeight = Math.round(Math.min(520, Math.max(340, Dimensions.get('window').height * 0.56)))") && !app.slice(app.indexOf("{tab === 'orders'"), app.indexOf("{tab === 'admin'")).includes('<MapPanel'), 'Passenger booking uses one enlarged native Yandex MapKit instance; status screen avoids risky native map remounts');
+assert.ok(app.includes('<MapPanel pickup={pickup}') && app.includes('mapHeight={mapHeight}') && app.includes('YandexMapView') && app.includes("expandedMapHeight = Math.round(Math.min(430, Math.max(260, Dimensions.get('window').height * 0.40)))") && !app.slice(app.indexOf("{tab === 'orders'"), app.indexOf("{tab === 'admin'")).includes('<MapPanel'), 'Passenger booking uses one enlarged native Yandex MapKit instance; status screen avoids risky native map remounts');
 assert.ok(app.includes('title={activeOrder ? "Ваша поездка" : "История поездок"}') && app.includes('title="Уведомления"') && app.includes('title={active[0] ? "Текущая поездка" : "Панель водителя"}') && app.includes('title="Анкета водителя"') && app.includes('title="Поддержка"') && app.includes('title="Профиль"'), 'Passenger, driver and account screens use the shared screen-header system');
 assert.ok(app.includes('Linking.openSettings()') && app.includes('Избранные адреса'), 'Profile exposes real system settings and saved-place shortcuts');
 assert.ok(app.includes("tab === 'settings'") && app.includes('Notifications.getPermissionsAsync()') && app.includes('Location.getForegroundPermissionsAsync()') && app.includes('ImagePicker.getCameraPermissionsAsync()'), 'Settings screen reads actual notification, location and camera permission states');
@@ -305,8 +305,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.52', 'Android app version includes preorder scrolling and startup workspace fixes');
-assert.equal(config.expo.android.versionCode, 2000000016, 'Android version code increments for the 1.17.48 release');
+assert.equal(config.expo.version, '1.17.53', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000017, 'Android versionCode supports in-place updates from legacy installs');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -339,7 +339,7 @@ assert.ok(app.includes('const profileLoadSequenceRef = useRef(0)') && app.includ
 assert.ok(app.includes("profile?.id !== session?.user?.id || profile?.is_super_admin !== true") && app.includes('const eventSequence = ++authEventSequenceRef.current'), 'Super-admin RPC requires a profile that belongs to the current authenticated session');
 
 assert.ok(app.includes('profile?.id !== session.user.id') && app.includes('Подготавливаем ваш профиль…') && app.includes('Повторить'), 'Signed-in users never see an empty navigation shell while their role/profile is loading; a failed fetch provides retry');
-assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:24'), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
+assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:30') && app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1"), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
 assert.ok(app.includes('navIcon: { width: 46, height: 36') && app.includes('minHeight: 64') && app.includes('minHeight: 60'), 'Main navigation and menu rows are visually more compact without losing accessible hit-area height');
 assert.ok(ui.includes('actionButton: { minHeight: 50') && theme.includes('sizes: { touch: 48, button: 50'), 'Shared action buttons are compact while preserving the 48dp touch-target token');
 
@@ -357,3 +357,15 @@ assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.orig
 assert.ok(app.includes("supabase.auth.signOut({ scope: 'local' })") && app.includes("supabase.auth.getSession()"), 'Logout removes and verifies the persisted local Supabase session');
 assert.ok(app.includes("supabase.auth?.storageKey") && app.includes("authStorage.removeItem(authStorageKey)"), 'Web logout clears only the Supabase auth storage key if a stale session remains');
 assert.ok(app.includes("window.location.replace(window.location.pathname + window.location.search)"), 'Web logout reloads the app only after confirming the session is absent');
+
+assert.ok(app.includes('mapLoadError') && app.includes('onMapError='), 'Map initialization errors reach the shared passenger UI');
+assert.ok(app.includes("Math.max(260, Dimensions.get('window').height * 0.40)") && app.includes('collapsed ? 124'), 'Passenger map starts at a compact responsive height and can expand');
+assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !app.includes("borderTopColor:'#E8EEE9',gap:7}"), 'Booking action is scrollable inside the route sheet rather than fixed over address fields');
+assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
+
+assert.ok(app.includes('coordinateQuery = latitude.toFixed(6)') && app.includes('yandexSearchText(coordinateQuery'), 'Location reverse geocoding retries through the official Yandex coordinate geocoder when point lookup returns no address');
+
+const androidBuildWorkflowCheck = read('.github/workflows/android-apk.yml');
+assert.ok(androidBuildWorkflowCheck.includes("github.event.head_commit.modified") && androidBuildWorkflowCheck.includes("github.event.head_commit.added"), 'Android APK build detects release source changes in squash-merge push events');
+
+assert.ok(app.includes('{...mapPanResponder.panHandlers}') && app.includes('onMoveShouldSetPanResponder'), 'Passenger booking sheet handle supports vertical drag to resize the map');

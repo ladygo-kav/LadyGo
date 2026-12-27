@@ -12,15 +12,40 @@ function loadMapsApi() {
   const suggestKey = process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY;
   apiPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
-    const timeout = window.setTimeout(() => { apiPromise = null; reject(new Error('Истекло время загрузки Яндекс Карт.')); }, 20000);
+    let settled = false;
+    const finishWithError = message => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      script.onload = null;
+      script.onerror = null;
+      if (script.parentNode) script.parentNode.removeChild(script);
+      apiPromise = null;
+      reject(new Error(message));
+    };
+    const timeout = window.setTimeout(() => finishWithError(
+      'Яндекс Карты не ответили за 20 секунд. Проверьте доступность api-maps.yandex.ru и ограничения ключа для ladygo-kav.ru.'
+    ), 20000);
     script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU'
       + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
     script.async = true;
+    script.crossOrigin = 'anonymous';
     script.onload = () => {
-      if (!window.ymaps) { window.clearTimeout(timeout); apiPromise = null; reject(new Error('Яндекс Карты загрузились без API.')); return; }
-      window.ymaps.ready(() => { window.clearTimeout(timeout); resolve(window.ymaps); });
+      if (!window.ymaps) { finishWithError('Скрипт Яндекс Карт загрузился, но API не инициализировалось. Проверьте ключ JavaScript API.'); return; }
+      try {
+        window.ymaps.ready(() => {
+          if (settled) return;
+          settled = true;
+          window.clearTimeout(timeout);
+          resolve(window.ymaps);
+        });
+      } catch (error) {
+        finishWithError('Ошибка инициализации Яндекс Карт: ' + (error?.message || error));
+      }
     };
-    script.onerror = () => { window.clearTimeout(timeout); apiPromise = null; reject(new Error('Не удалось загрузить JavaScript API Яндекс Карт.')); };
+    script.onerror = () => finishWithError(
+      'Браузер не смог загрузить api-maps.yandex.ru. Проверьте сетевой доступ и разрешённые домены ключа.'
+    );
     document.head.appendChild(script);
   });
   return apiPromise;
@@ -190,6 +215,7 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
         center: [lat, lon], zoom: Number(center.zoom) || 14, controls: ['zoomControl', 'typeSelector']
       }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
       mapRef.current = map;
+      map.events.add('error', event => { propsRef.current.onMapError?.(event?.get?.('error') || event); });
       map.events.add('click', event => {
         const pair = event.get('coords');
         propsRef.current.onMapPress?.({ nativeEvent: { point: { latitude: Number(pair[0]), longitude: Number(pair[1]) } } });
@@ -197,7 +223,7 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
       propsRef.current.onMapReady?.();
       propsRef.current.onMapLoaded?.();
       syncOverlays();
-    }).catch(error => console.error('LadyGo Yandex Maps web adapter failed:', error));
+    }).catch(error => { console.error('LadyGo Yandex Maps web adapter failed:', error); propsRef.current.onMapError?.(error); });
     return () => {
       alive = false; overlaysRef.current = [];
       if (mapRef.current) { try { mapRef.current.destroy(); } catch (_) {} mapRef.current = null; }
