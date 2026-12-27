@@ -52,6 +52,14 @@ jobs:
             grep -n '<title' dist/index.html || true
             exit 1
           fi
+          if ! grep -Fq '<title>LadyGo — поездки с заботой</title>' dist/index.html \
+            || ! grep -Fq 'https://ladygo-kav.ru/' dist/index.html \
+            || ! grep -Fq 'ladygo-kav.ru/og-cover.svg' dist/index.html \
+            || grep -Fq 'ladygo.pages.dev' dist/index.html; then
+            echo "::error::The built homepage is missing the LadyGo brand title/canonical domain or still references pages.dev."
+            grep -E '<title|canonical|og:image' dist/index.html || true
+            exit 1
+          fi
           if ! grep -Fq 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk' dist/download.html; then
             echo "::error::The exported download page does not point to the official latest LadyGo APK."
             grep -n 'LadyGo.apk\|download' dist/download.html | head -20 || true
