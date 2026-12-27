@@ -3005,11 +3005,12 @@ export default function LadyGoApp() {
   };
 
   const signIn = async () => {
+    if (!supabase) return Alert.alert('Сервис временно недоступен', 'Не удалось подключиться к сервису авторизации. Проверь интернет и попробуй ещё раз.');
     if (!legalAccepted) return Alert.alert('Нужно принять условия', 'Для входа и регистрации отметь согласие с условиями поездки и политикой конфиденциальности.');
     const normalizedEmail = email.trim().toLowerCase();
     const phoneDigits = normalizeRussianNationalPhone(phoneDigitsInput);
     const useEmailLogin = !register && loginWithEmail;
-    if (!register && !useEmailLogin && phoneDigits.length !== 10) {
+    if ((register || (!useEmailLogin && !register)) && phoneDigits.length !== 10) {
       return Alert.alert('Проверь номер', 'Введи все 10 цифр номера после фиксированного +7.');
     }
     if (password.length < 6) return Alert.alert('Проверь пароль', 'Пароль должен содержать не менее 6 символов.');
@@ -3038,8 +3039,11 @@ export default function LadyGoApp() {
         });
         if (result.error) {
           const signupFailure = String(result.error.message || result.error).toLowerCase();
-          if (/database error saving new user|unexpected_failure|duplicate key|23505/.test(signupFailure)) {
-            throw new Error('Сервер отклонил создание нового профиля. Этот номер уже может быть привязан к действующему аккаунту. Для существующего аккаунта используй «Войти» — второй профиль на тот же номер не создаётся.');
+          if (/user already registered|already been registered|email.*already exists|email.*already registered/.test(signupFailure)) {
+            throw new Error('LADYGO_EMAIL_ALREADY_REGISTERED: Этот email уже зарегистрирован. Выполни вход в существующий аккаунт.');
+          }
+          if (/database error saving new user|unexpected_failure|duplicate key|23505|phone.*already.*(used|registered)/.test(signupFailure)) {
+            throw new Error('LADYGO_PHONE_ALREADY_REGISTERED: Сервер отклонил создание нового профиля. Этот номер уже может быть привязан к действующему аккаунту. Для существующего аккаунта используй «Войти» — второй профиль на тот же номер не создаётся.');
           }
           throw result.error;
         }
@@ -3090,17 +3094,23 @@ export default function LadyGoApp() {
           });
       }
       if (register && !authData?.session) {
-        Alert.alert('Регистрация создана', 'Проверь почту и подтверди адрес, если сервер запросил подтверждение email.');
+        setRegister(false);
+        setLoginWithEmail(true);
+        Alert.alert('Подтверди email', 'Аккаунт создан. Подтверди адрес по ссылке из письма, затем войди с этим email и паролем. Форма переключена на вход.');
       }
       setLegalAccepted(false);
       setLegalExpanded(false);
       setShowRecoveryEmail(false);
     } catch (e) {
       const authErrorText = String(e?.message || e || '');
-      if (register && /этот номер уже может быть привязан к действующему аккаунту/i.test(authErrorText)) {
+      if (register && /LADYGO_PHONE_ALREADY_REGISTERED|этот номер уже может быть привязан к действующему аккаунту/i.test(authErrorText)) {
         setRegister(false);
         setLoginWithEmail(false);
-        Alert.alert('Номер уже используется', 'Этот номер нельзя зарегистрировать повторно. Переключил форму на «Войти». Введи номер +7 и пароль от существующего аккаунта.');
+        Alert.alert('Номер уже используется', 'Этот номер нельзя зарегистрировать повторно. Переключил форму на вход по телефону. Введи номер +7 и пароль от существующего аккаунта.');
+      } else if (register && /LADYGO_EMAIL_ALREADY_REGISTERED/i.test(authErrorText)) {
+        setRegister(false);
+        setLoginWithEmail(true);
+        Alert.alert('Email уже используется', 'Этот адрес уже связан с аккаунтом. Переключил форму на вход по email. Введи пароль от существующего аккаунта.');
       } else {
         Alert.alert(register ? 'Не удалось создать аккаунт' : 'Не удалось войти', translateError(e));
       }
@@ -3747,7 +3757,21 @@ export default function LadyGoApp() {
           {loginWithEmail ? 'Войти по номеру телефона' : 'Войти по email'}
         </Text>
       </TouchableOpacity>}
-      <TextInput style={st.authInput} value={password} onChangeText={setPassword} placeholder="Пароль" secureTextEntry textContentType="password"/>
+      <TextInput
+        style={st.authInput}
+        value={password}
+        onChangeText={setPassword}
+        placeholder="Пароль"
+        placeholderTextColor="#9AA19B"
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        textContentType={register ? 'newPassword' : 'password'}
+        autoComplete={register ? 'new-password' : 'current-password'}
+        maxLength={128}
+        accessibilityLabel={register ? 'Пароль для нового аккаунта' : 'Пароль аккаунта'}
+        returnKeyType="done"
+      />
       {!register && <View style={{ gap: 8 }}>
         <TouchableOpacity onPress={openPhonePasswordRecovery} disabled={busy} style={{ alignSelf: 'flex-end', paddingVertical: 5 }}>
           <Text style={{ color: P.green, fontSize: 12, fontWeight: '800' }}>Забыли пароль?</Text>
