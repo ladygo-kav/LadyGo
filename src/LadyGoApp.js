@@ -725,7 +725,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
       maxZoom={20}
       onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
       onMapLoaded={() => { setMapLoadError(''); setMapLoadState('loaded'); }}
-      onMapError={error => { const message = String(error?.message || error || 'Не удалось инициализировать Яндекс Карты'); setMapLoadError(message); setMapLoadState('failed'); console.warn('LadyGo Yandex map initialization failed:', message); }}
+      onMapError={Platform.OS === 'web' ? error => { const message = String(error?.message || error || 'Не удалось инициализировать Яндекс Карты'); setMapLoadError(message); setMapLoadState('failed'); console.warn('LadyGo Yandex map initialization failed:', message); } : undefined}
       onMapPress={event => {
         if (!allowPickDestination || !pickingDestination || !onPickDestination) return;
         const point = event?.nativeEvent?.point;
