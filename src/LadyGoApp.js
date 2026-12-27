@@ -3483,8 +3483,13 @@ export default function LadyGoApp() {
       // on other phones or browsers. Supabase local scope clears this session
       // immediately and revokes its refresh token on the server best-effort.
       if (supabase) {
-        const { error } = await supabase.auth.signOut({ scope: 'local' });
-        if (error) console.warn('LadyGo local sign-out server cleanup failed:', error.message);
+        const signOutRequest = supabase.auth.signOut({ scope: 'local' });
+        const signOutResult = await Promise.race([
+          signOutRequest,
+          new Promise(resolve => setTimeout(() => resolve({ timedOut: true }), 1800))
+        ]);
+        if (signOutResult?.error) console.warn('LadyGo local sign-out server cleanup failed:', signOutResult.error.message);
+        if (signOutResult?.timedOut) console.warn('LadyGo local session was cleared; server token cleanup timed out.');
       }
     } catch (error) {
       // The local UI and user-scoped state are still cleared below. The error
