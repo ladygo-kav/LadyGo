@@ -68,3 +68,7 @@ assert.ok(!index.includes('ladygo.pages.dev') && index.includes('https://ladygo-
 assert.ok(publicIndex.includes('%WEB_TITLE%') && publicIndex.includes('https://ladygo-kav.ru/') && publicIndex.includes('ladygo-kav.ru/og-cover.svg') && publicIndex.includes('/manifest.webmanifest'), 'Expo Metro uses the public HTML template with the LadyGo title, canonical domain, social image and PWA metadata');
 assert.ok(!mapWeb.toLowerCase().includes('maplibre') && !mapWeb.toLowerCase().includes('openstreetmap') && !mapWeb.includes('google.com/maps'));
 console.log('LadyGo web-role and platform-adapter smoke checks passed.');
+
+const yandexWebAdapter = read('src/YandexMapkit.web.js');
+assert.ok(yandexWebAdapter.includes('propsRef.current.onMapError?.(error)'), 'Yandex browser adapter reports map startup failures to the shared screen');
+assert.ok(yandexWebAdapter.includes('Проверьте доступность api-maps.yandex.ru') && yandexWebAdapter.includes('script.parentNode.removeChild(script)'), 'Yandex browser loader cleans up timed-out scripts and reports actionable network/key errors');
