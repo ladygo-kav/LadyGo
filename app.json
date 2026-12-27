@@ -81,7 +81,11 @@
     },
     "web": {
       "bundler": "metro",
-      "output": "single"
+      "output": "single",
+      "name": "LadyGo — поездки с заботой",
+      "shortName": "LadyGo",
+      "description": "LadyGo — женское такси, детские поездки и доставка на Кавказе.",
+      "themeColor": "#13834B"
     }
   }
 }
