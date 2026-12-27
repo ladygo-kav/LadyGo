@@ -330,7 +330,7 @@ assert.ok(pricingService.includes('p_scheduled_at:body.scheduled_at??null') && p
 assert.ok(supabaseClient.includes("const DEFAULT_SUPABASE_URL = 'https://ladygo-api.nasral08-16.workers.dev/supabase'") && envFile.includes('EXPO_PUBLIC_SUPABASE_URL=https://ladygo-api.nasral08-16.workers.dev/supabase'), 'App and build use the independent API Worker as the primary route');
 assert.ok(supabaseClient.includes('SUPABASE_REQUEST_TIMEOUT_MS = 25000') && app.includes('Auth bootstrap exceeded 20 seconds'), 'Unavailable network cannot block app startup indefinitely');
 
-assert.ok(app.includes('LADYGO_UPDATE_POLICY_URL') && app.includes('https://ladygo.pages.dev/app-update.json'), 'App checks the remote mandatory-update policy');
+assert.ok(app.includes('LADYGO_UPDATE_POLICY_URL') && app.includes('https://ladygo-kav.ru/app-update.json'), 'App checks the remote mandatory-update policy');
 assert.ok(app.includes('compareLadyGoVersions') && app.includes('BackHandler.addEventListener') && app.includes('Обновите приложение'), 'Mandatory update gate compares versions and cannot be dismissed with Android back');
 assert.ok(app.includes('Linking.openURL(mandatoryUpdate.downloadUrl)') && app.includes('Обновить'), 'Mandatory update button opens the official download page');
 assert.ok(app.includes('AppState.addEventListener') && app.includes('setInterval(checkForRequiredUpdate'), 'Mandatory update policy is refreshed when the app returns and periodically');
