@@ -1,6 +1,48 @@
-const CACHE='ladygo-app-shell-v1',SHELL=['/','/index.html','/manifest.webmanifest','/favicon.svg','/icon.png'];
-self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).catch(()=>undefined));self.skipWaiting();});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k)))));self.clients.claim();});
-self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);if(u.origin!==self.location.origin)return;if(u.pathname.startsWith('/supabase/')||u.pathname.startsWith('/rest/')||u.pathname.startsWith('/functions/'))return;if(r.mode==='navigate')e.respondWith(fetch(r).then(res=>{const copy=res.clone();caches.open(CACHE).then(c=>c.put('/index.html',copy));return res;}).catch(()=>caches.match('/index.html')));});
-self.addEventListener('push',e=>{let p={};try{p=e.data?e.data.json():{};}catch(_){p={body:e.data?.text?.()||''};}e.waitUntil(self.registration.showNotification(p.title||'LadyGo',{body:p.body||'Появилось обновление по вашей поездке.',icon:'/icon.png',badge:'/icon.png',data:p.data||{}}));});
-self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(ws=>{const c=ws.find(x=>new URL(x.url).origin===self.location.origin);return c?c.focus():clients.openWindow('/');}));});
+const CACHE='ladygo-app-shell-v2';
+const SHELL=['/','/index.html','/manifest.webmanifest','/favicon.svg','/icon.png','/download.html','/privacy.html'];
+self.addEventListener('install',event=>{
+  event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).catch(()=>undefined));
+  self.skipWaiting();
+});
+self.addEventListener('activate',event=>{
+  event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))));
+  self.clients.claim();
+});
+self.addEventListener('fetch',event=>{
+  const request=event.request;
+  if(request.method!=='GET')return;
+  const url=new URL(request.url);
+  if(url.origin!==self.location.origin)return;
+  if(url.pathname.startsWith('/supabase/')||url.pathname.startsWith('/rest/')||url.pathname.startsWith('/functions/'))return;
+  if(request.mode==='navigate'){
+    event.respondWith(fetch(request).then(response=>{
+      if(response.ok){const copy=response.clone();caches.open(CACHE).then(cache=>cache.put('/index.html',copy));}
+      return response;
+    }).catch(()=>caches.match('/index.html')));
+    return;
+  }
+  if(['script','style','image','font'].includes(request.destination)){
+    event.respondWith(caches.open(CACHE).then(async cache=>{
+      try{
+        const response=await fetch(request);
+        if(response.ok)await cache.put(request,response.clone());
+        return response;
+      }catch(error){
+        const cached=await cache.match(request);
+        if(cached)return cached;
+        throw error;
+      }
+    }));
+  }
+});
+self.addEventListener('push',event=>{
+  let payload={};try{payload=event.data?event.data.json():{};}catch(_){payload={body:event.data?.text?.()||''};}
+  event.waitUntil(self.registration.showNotification(payload.title||'LadyGo',{body:payload.body||'Появилось обновление по вашей поездке.',icon:'/icon.png',badge:'/icon.png',data:payload.data||{}}));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(windows=>{
+    const existing=windows.find(client=>new URL(client.url).origin===self.location.origin);
+    return existing?existing.focus():clients.openWindow('/');
+  }));
+});

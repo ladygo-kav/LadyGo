@@ -21,6 +21,7 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('maps.geocode') && mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
+assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
 assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Yandex Geosuggest is configured as a separately enabled service');
 assert.ok(mapWeb.includes('route?.geometry') && mapWeb.includes('geometry?.getCoordinates?.()'), 'Yandex routing geometry is read from the route geometry');
 assert.ok(webPlatform.includes('navigator.geolocation') && webPlatform.includes('window.Notification'));
@@ -33,6 +34,7 @@ assert.ok(app.includes("event: 'INSERT', schema: 'public', table: 'notifications
 assert.ok(supabase.includes('detectSessionInUrl: Platform.OS === \'web\''));
 assert.ok(supabase.includes("storage: Platform.OS === 'web' ? undefined : AsyncStorage"));
 assert.ok(webRoot.includes("register('/sw.js')"));
+assert.ok(read('public/sw.js').includes("['script','style','image','font'].includes(request.destination)"), 'App assets are cached without caching authenticated API data');
 assert.ok(index.includes('manifest.webmanifest'));
 assert.ok(oldDownload.includes('Скачать APK'), 'Original Android download page is preserved at /download.html');
 assert.ok(!mapWeb.toLowerCase().includes('maplibre') && !mapWeb.toLowerCase().includes('openstreetmap') && !mapWeb.includes('google.com/maps'));

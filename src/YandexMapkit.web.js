@@ -160,6 +160,12 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
       }
       return Promise.resolve();
     },
+    setZoom(zoom, options = {}) {
+      const map = mapRef.current;
+      const level = Number(zoom);
+      if (map && Number.isFinite(level)) map.setZoom(Math.max(3, Math.min(20, level)), { duration: Math.max(0, Number(options.durationSeconds || 0) * 1000) });
+      return Promise.resolve();
+    },
     fitMarkers(points, options = {}) {
       const map = mapRef.current;
       const pairs = (Array.isArray(points) ? points : []).map(p => [Number(p.latitude), Number(p.longitude)]).filter(p => p.every(Number.isFinite));

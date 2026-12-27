@@ -756,13 +756,13 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
         <LineIcon name="navigation" size={22}/>
       </TouchableOpacity>
       <View style={st.mapControlRow}>
-        <TouchableOpacity style={[st.mapControl, is3D && st.mapControlActive]} onPress={() => {
+        {Platform.OS !== 'web' && <TouchableOpacity style={[st.mapControl, is3D && st.mapControlActive]} onPress={() => {
           const next = !is3D; setIs3D(next);
           cameraRef.current?.setCenter({
             latitude: Number(mapCenter.latitude), longitude: Number(mapCenter.longitude),
             zoom, tilt: next ? 38 : 0
           }, { durationSeconds: 0.3 }).catch(() => {});
-        }}><Text style={[st.mapControlText, is3D && st.mapControlTextActive]}>3D</Text></TouchableOpacity>
+        }}><Text style={[st.mapControlText, is3D && st.mapControlTextActive]}>3D</Text></TouchableOpacity>}
         <TouchableOpacity style={st.mapControl} onPress={() => {
           const next = Math.min(20, zoom + 1); setZoom(next);
           cameraRef.current?.setZoom(next, { durationSeconds: 0.18 }).catch(() => {});
@@ -775,7 +775,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
     </View>
     <View style={st.mapLabel}><View style={st.liveDot}/><View style={{ gap: 2 }}>
       <Text style={st.mapLabelText}>Яндекс Карты</Text>
-      <Text style={{ color: P.muted, fontSize: 9, fontWeight: '600' }}>LadyGo · MapKit</Text>
+      <Text style={{ color: P.muted, fontSize: 9, fontWeight: '600' }}>LadyGo · Яндекс Карты</Text>
     </View></View>
   </Animated.View>;
 }
