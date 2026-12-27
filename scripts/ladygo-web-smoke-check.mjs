@@ -15,6 +15,14 @@ const publicIndex = read('public/index.html');
 const oldDownload = read('download.html');
 const publicUpdatePolicy = JSON.parse(read('public/app-update.json'));
 
+const callbackDeclarations = [...app.matchAll(/\\bconst\\s+([A-Za-z_$][\\w$]*)\\s*=\\s*useCallback\\s*\\(/g)];
+for (const declaration of callbackDeclarations) {
+  const callbackName = declaration[1];
+  const beforeInitialization = app.slice(0, declaration.index);
+  assert.ok(!new RegExp('\\\\b' + callbackName + '\\\\b').test(beforeInitialization),
+    `Callback ${callbackName} must be declared before any earlier render-time reference.`);
+}
+
 assert.equal(config.expo.web.bundler, 'metro');
 assert.equal(config.expo.web.output, 'single');
 assert.ok(pkg.dependencies['react-dom'] && pkg.dependencies['react-native-web'] && pkg.dependencies['@expo/metro-runtime']);
