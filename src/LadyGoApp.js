@@ -4410,13 +4410,9 @@ export default function LadyGoApp() {
           </View>
           <Text style={st.orderAddress}>● {historyText(order.pickup_address, 'Адрес подачи не указан')}</Text>
           <Text style={st.orderAddress}>● {historyText(order.destination_address, 'Адрес назначения не указан')}</Text>
-          {!!order.scheduled_at&&<View style={{backgroundColor:'#EEF7F0',borderRadius:11,padding:10,marginTop:5}}><Text style={{color:P.green,fontWeight:'900',fontSize:13}}>ПОДАЧА: {new Date(order.scheduled_at).toLocaleString('ru-RU',{day:'2-digit',month:'long',hour:'2-digit',minute:'2-digit'})}</Text><Text style={{color:P.ink,fontWeight:'900',fontSize:18,marginTop:4}}>{fmt(order.price_rub||order.estimated_price_rub||0)}</Text></View>}
+          {!!order.scheduled_at&&<View style={{backgroundColor:'#EEF7F0',borderRadius:11,padding:10,marginTop:5}}><Text style={{color:P.green,fontWeight:'900',fontSize:13}}>ПОДАЧА: {new Date(order.scheduled_at).toLocaleString('ru-RU',{day:'2-digit',month:'long',hour:'2-digit',minute:'2-digit'})}</Text></View>}
           {order.driver_id === session.user.id && order.status === 'completed' && order.price_rub != null && <View style={{ flexDirection:'row', alignItems:'center', justifyContent:'space-between', paddingVertical:9, paddingHorizontal:12, marginTop:5, marginBottom:4, borderRadius:12, backgroundColor:'#E8F5EC' }}><Text style={{ color:P.ink, fontSize:12, fontWeight:'800' }}>Взять с пассажира</Text><Text style={{ color:P.green, fontSize:20, fontWeight:'900' }}>{fmt(order.price_rub)}</Text></View>}
           <Text style={st.muted}>{order.offer_expires_at && historyDate(order.offer_expires_at) ? 'Предложение до ' + new Date(order.offer_expires_at).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}) : 'ID ' + String(order.id).slice(0,8)}</Text>
-          {order.driver_id === session.user.id && ['accepted','arrived','in_progress'].includes(order.status) && <View style={{ backgroundColor:'#E8F5EC', borderRadius:13, padding:12, marginTop:8, marginBottom:4, flexDirection:'row', alignItems:'center', justifyContent:'space-between' }}>
-            <Text style={{ color:P.ink, fontSize:13, fontWeight:'800' }}>Стоимость поездки</Text>
-            <Text style={{ color:P.green, fontSize:21, fontWeight:'900' }}>{fmt(order.price_rub || order.estimated_price_rub || 0)}</Text>
-          </View>}
           {order.driver_id === session.user.id && ['accepted','arrived','in_progress'].includes(order.status) && <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingVertical: 8, borderTopWidth: 1, borderTopColor: P.line, marginTop: 4 }}>
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{driverPassengerContact?.full_name || 'Пассажир'}</Text>
