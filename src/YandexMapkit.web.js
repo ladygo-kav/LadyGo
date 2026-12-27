@@ -9,10 +9,12 @@ function loadMapsApi() {
   if (apiPromise) return apiPromise;
   const key = process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY;
   if (!key) return Promise.reject(new Error('Не настроен ключ JavaScript API Яндекс Карт.'));
+  const suggestKey = process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY;
   apiPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const timeout = window.setTimeout(() => { apiPromise = null; reject(new Error('Истекло время загрузки Яндекс Карт.')); }, 20000);
-    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU';
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU'
+      + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
     script.async = true;
     script.onload = () => {
       if (!window.ymaps) { window.clearTimeout(timeout); apiPromise = null; reject(new Error('Яндекс Карты загрузились без API.')); return; }
@@ -64,6 +66,9 @@ async function geocode(query, options = {}) {
 }
 
 export async function suggest(query, options = {}) {
+  if (!process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY) {
+    throw new Error('Для подсказок адресов нужен отдельный ключ Geosuggest API Яндекса.');
+  }
   const maps = await loadMapsApi();
   const bounds = boundsFor(options.userPosition);
   const rows = await maps.suggest(query, { results: 10, ...(bounds ? { boundedBy: bounds } : {}) });
@@ -89,8 +94,8 @@ export async function findDrivingRoutes(points) {
   if (pairs.length < 2 || pairs.some(pair => !pair.every(Number.isFinite))) return [];
   const route = await maps.route(pairs, { mapStateAutoApply: false });
   const path = route?.getPaths?.()?.get?.(0);
-  let coordinates = path?.getCoordinates?.() || [];
-  if (!coordinates.length) coordinates = (path?.getSegments?.() || []).flatMap(segment => segment?.getCoordinates?.() || []);
+  const geometry = route?.geometry || path?.geometry;
+  const coordinates = geometry?.getCoordinates?.() || path?.getCoordinates?.() || [];
   return coordinates.length ? [{ points: coordinates.map(([latitude, longitude]) => ({ latitude, longitude })) }] : [];
 }
 
