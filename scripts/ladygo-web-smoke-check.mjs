@@ -40,6 +40,9 @@ assert.ok(read('public/sw.js').includes("['script','style','image','font'].inclu
 assert.ok(index.includes('manifest.webmanifest'));
 assert.ok(oldDownload.includes('Скачать APK'), 'Original Android download page is preserved at /download.html');
 assert.ok(webRoot.includes('Скачать приложение') && webRoot.includes('LADYGO_APK_URL') && webRoot.includes("position:'sticky'"), 'The browser app has a persistent top banner with a direct APK download action');
+assert.ok(webRoot.includes('ladygo-download-cta') && webRoot.includes('minHeight:48'), 'APK download control has a 48px touch target and animation hook');
+assert.ok(read('src/web.css').includes('@keyframes ladygo-download-pulse') && read('src/web.css').includes('prefers-reduced-motion:reduce'), 'APK download animation respects reduced-motion preferences');
+assert.ok(read('public/sw.js').includes("ladygo-app-shell-v3"), 'The website refreshes the previous service-worker cache');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');

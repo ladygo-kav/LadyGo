@@ -23,11 +23,12 @@ function LadyGoDownloadBanner(){
  return <View accessibilityRole="header" style={{width:'100%',minHeight:50,backgroundColor:'#0E6D3D',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:12,paddingHorizontal:14,paddingVertical:6,flexWrap:'wrap'}}>
   <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'700'}}>LadyGo для Android</Text>
   <TouchableOpacity
+   className="ladygo-download-cta"
    accessibilityRole="link"
    accessibilityLabel="Скачать приложение LadyGo для Android"
    onPress={()=>{if(typeof window!=='undefined')window.location.assign(LADYGO_APK_URL);}}
-   style={{minHeight:36,paddingHorizontal:15,borderRadius:10,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}}
-  ><Text style={{color:'#0E6D3D',fontSize:12,fontWeight:'900'}}>Скачать приложение ↓</Text></TouchableOpacity>
+   style={{minHeight:48,paddingHorizontal:15,borderRadius:10,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}}
+  ><Text style={{color:'#0E6D3D',fontSize:12,fontWeight:'900'}}>Скачать приложение <Text className="ladygo-download-arrow">↓</Text></Text></TouchableOpacity>
  </View>;
 }
 export default function LadyGoWebRoot(){

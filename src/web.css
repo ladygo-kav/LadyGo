@@ -3,3 +3,8 @@ body{background:#F7F7F2;color:#17231C;font-family:Arial,sans-serif;-webkit-font-
 #root{min-height:100dvh}*{box-sizing:border-box}button,input,textarea,select{font:inherit}button{cursor:pointer}input,textarea{outline-color:#13834B}
 .ymaps-2-1-79-map{width:100%!important;height:100%!important}
 @media(display-mode:standalone){body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+.ladygo-download-cta{transform-origin:center;animation:ladygo-download-pulse 2.4s ease-in-out infinite;box-shadow:0 5px 16px rgba(255,255,255,.16)}
+.ladygo-download-arrow{display:inline-block;animation:ladygo-download-arrow 1.15s ease-in-out infinite}
+@keyframes ladygo-download-pulse{0%,100%{transform:translateY(0) scale(1);box-shadow:0 5px 16px rgba(255,255,255,.16)}50%{transform:translateY(-2px) scale(1.035);box-shadow:0 8px 22px rgba(255,255,255,.3)}}
+@keyframes ladygo-download-arrow{0%,100%{transform:translateY(0)}50%{transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){.ladygo-download-cta,.ladygo-download-arrow{animation:none}}
