@@ -1,5 +1,5 @@
 import React from 'react';
-import { SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import LadyGoApp from './src/LadyGoApp';
 
 class LadyGoErrorBoundary extends React.Component {
@@ -16,6 +16,8 @@ class LadyGoErrorBoundary extends React.Component {
     console.error('LadyGo startup/render error:', error, info?.componentStack || '');
   }
 
+  retryScreen = () => this.setState({ error: null });
+
   render() {
     if (this.state.error) {
       const details = String(this.state.error?.stack || this.state.error?.message || this.state.error);
@@ -28,6 +30,9 @@ class LadyGoErrorBoundary extends React.Component {
             <ScrollView style={{ maxHeight: '55%', backgroundColor: '#FFFFFF', borderRadius: 12, padding: 12 }}>
               <Text selectable style={{ color: '#17231C', fontSize: 12 }}>{details}</Text>
             </ScrollView>
+            <TouchableOpacity onPress={this.retryScreen} accessibilityRole="button" style={{ minHeight: 50, borderRadius: 13, backgroundColor: '#16834B', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 15, fontWeight: '800' }}>Повторить запуск</Text>
+            </TouchableOpacity>
           </View>
         </SafeAreaView>
       );
