@@ -1403,11 +1403,26 @@ export default function LadyGoApp() {
   useEffect(() => {
     let alive = true;
     let bootTimeout;
+    // Never leave the whole app behind an endless auth spinner. A slow or
+    // blocked browser storage/auth lock must not prevent the public UI opening.
+    const bootFailSafe = setTimeout(() => {
+      if (alive) {
+        console.warn('LadyGo auth bootstrap safety deadline reached; opening the app without blocking on session restore.');
+        setBoot(false);
+      }
+    }, 10000);
+
     if (supabase) {
       const bootstrapAuthSequence = authEventSequenceRef.current;
-      const sessionRequest = supabase.auth.getSession();
+      let sessionRequest;
+      try {
+        sessionRequest = Promise.resolve(supabase.auth.getSession());
+      } catch (error) {
+        console.warn('LadyGo auth session read failed immediately:', error?.message || error);
+        sessionRequest = Promise.resolve({ data: { session: null }, error: null });
+      }
       const sessionDeadline = new Promise((_, reject) => {
-        bootTimeout = setTimeout(() => reject(new Error('Auth bootstrap exceeded 20 seconds')), 20000);
+        bootTimeout = setTimeout(() => reject(new Error('Auth bootstrap exceeded 8 seconds')), 8000);
       });
       Promise.race([sessionRequest, sessionDeadline])
         .then(({ data, error }) => {
@@ -1422,39 +1437,49 @@ export default function LadyGoApp() {
           }
         })
         .catch(error => {
-          if (alive) console.warn('LadyGo auth bootstrap failed:', error?.message || error);
+          if (alive) console.warn('LadyGo auth bootstrap failed; continuing to app:', error?.message || error);
         })
         .finally(() => {
           clearTimeout(bootTimeout);
+          clearTimeout(bootFailSafe);
           if (alive) setBoot(false);
         });
     } else {
+      clearTimeout(bootFailSafe);
       setBoot(false);
     }
 
     // Keep the auth callback synchronous: Supabase holds its auth lock while
     // notifying listeners. Profile/database work is scheduled outside that lock.
-    const { data: listener } = supabase?.auth.onAuthStateChange((event, next) => {
-      if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
-      const eventSequence = ++authEventSequenceRef.current;
-      profileLoadSequenceRef.current += 1;
-      const nextUserId = next?.user?.id || null;
-      setProfile(current => current?.id === nextUserId ? current : null);
-      setProfileLoadError('');
-      setSession(next);
-      if (next?.user) {
-        setTimeout(() => {
-          if (alive && authEventSequenceRef.current === eventSequence) {
-            void loadProfile(next.user).catch(error => {
-              console.warn('LadyGo auth profile refresh failed:', error?.message || error);
-            });
-          }
-        }, 0);
-      } else {
-        setOrders([]);
-        setActiveOrder(null);
-      }
-    }) || { data: { subscription: null } };
+    let listener = null;
+    try {
+      const authListener = supabase?.auth.onAuthStateChange((event, next) => {
+        if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
+        const eventSequence = ++authEventSequenceRef.current;
+        profileLoadSequenceRef.current += 1;
+        const nextUserId = next?.user?.id || null;
+        setProfile(current => current?.id === nextUserId ? current : null);
+        setProfileLoadError('');
+        setSession(next);
+        if (next?.user) {
+          setTimeout(() => {
+            if (alive && authEventSequenceRef.current === eventSequence) {
+              void loadProfile(next.user).catch(error => {
+                console.warn('LadyGo auth profile refresh failed:', error?.message || error);
+              });
+            }
+          }, 0);
+        } else {
+          setOrders([]);
+          setActiveOrder(null);
+        }
+      });
+      listener = authListener?.data?.subscription || null;
+    } catch (error) {
+      console.warn('LadyGo auth listener setup failed; app remains available:', error?.message || error);
+      clearTimeout(bootFailSafe);
+      if (alive) setBoot(false);
+    }
 
     // Password reset emails return a PKCE code to the installed app.
     // Handle both warm links and cold starts, and exchange each URL only once.
@@ -1485,7 +1510,8 @@ export default function LadyGoApp() {
     return () => {
       alive = false;
       clearTimeout(bootTimeout);
-      listener?.subscription?.unsubscribe?.();
+      clearTimeout(bootFailSafe);
+      listener?.unsubscribe?.();
       recoveryLinkSubscription.remove();
     };
   }, [loadProfile]);
