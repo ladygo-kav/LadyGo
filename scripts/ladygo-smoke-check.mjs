@@ -342,3 +342,13 @@ assert.ok(app.includes('profile?.id !== session.user.id') && app.includes('По�
 assert.ok(app.includes('nestedScrollEnabled scrollEnabled removeClippedSubviews={false}') && app.includes('scheduleScrollPendingRef.current') && app.includes('paddingBottom:24'), 'Expanded scheduled-ride fields remain in a nested-enabled, scrollable sheet and auto-scroll into view');
 assert.ok(app.includes('navIcon: { width: 46, height: 36') && app.includes('minHeight: 64') && app.includes('minHeight: 60'), 'Main navigation and menu rows are visually more compact without losing accessible hit-area height');
 assert.ok(ui.includes('actionButton: { minHeight: 50') && theme.includes('sizes: { touch: 48, button: 50'), 'Shared action buttons are compact while preserving the 48dp touch-target token');
+
+
+const androidSignOut = app.match(/const signOut = async \\(\\) => \\{([\\s\\S]*?)\\n  \\};/);
+assert.ok(androidSignOut, 'Android account logout handler exists');
+assert.ok(androidSignOut[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Android logout ends only the current Supabase session');
+assert.ok(!androidSignOut[1].includes('setAuthMode'), 'Android logout does not call an undefined auth-mode setter');
+assert.ok(androidSignOut[1].includes('setSession(null)') && androidSignOut[1].includes('setProfile(null)'), 'Android logout clears the active session and profile');
+assert.ok(androidSignOut[1].includes('setRegister(false)') && androidSignOut[1].includes('setLoginWithEmail(false)') && androidSignOut[1].includes('setPasswordRecoveryMode(false)'), 'Android logout resets registration, email-login and recovery modes');
+assert.ok(app.includes("supabase.auth.signInWithPassword({\\n          email: normalizedEmail,\\n          password\\n        })") && app.includes("supabase.functions.invoke('phone-password-login'"), 'Android preserves both email/password and phone/password login');
+assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes("Linking.addEventListener('url'") && app.includes('Linking.getInitialURL()') && app.includes("supabase.auth.exchangeCodeForSession(code)"), 'Android password recovery handles both cold-start and warm deep links');
