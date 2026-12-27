@@ -14,6 +14,13 @@ const index = read('index.html');
 const publicIndex = read('public/index.html');
 const oldDownload = read('download.html');
 const publicUpdatePolicy = JSON.parse(read('public/app-update.json'));
+const signOutMatch = app.match(/const signOut = async \(\) => \{([\s\S]*?)\n  \};/);
+assert.ok(signOutMatch, 'Account sign-out handler exists');
+assert.ok(signOutMatch[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Sign-out ends only the current Supabase session');
+assert.ok(!/\\bsetAuthMode\\b/.test(signOutMatch[1]), 'Sign-out does not call an undefined auth-mode setter');
+assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && signOutMatch[1].includes('setPasswordRecoveryMode(false)'), 'Sign-out resets stale authentication form modes');
+assert.ok(signOutMatch[1].includes('setProfile(null)') && signOutMatch[1].includes('setSession(null)'), 'Sign-out clears the active local identity');
+
 
 const callbackDeclarations = [...app.matchAll(/\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*useCallback\s*\(/g)];
 for (const declaration of callbackDeclarations) {
