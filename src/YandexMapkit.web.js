@@ -51,36 +51,36 @@ function loadMapsApi() {
   return apiPromise;
 }
 
-function boundsFor(userPosition) {
-  const lat = Number(userPosition?.latitude), lon = Number(userPosition?.longitude);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
-  return [[lat - 0.12, lon - 0.18], [lat + 0.12, lon + 0.18]];
-}
-
 function normalize(item) {
   const pair = item?.geometry?.getCoordinates?.();
   if (!Array.isArray(pair) || pair.length < 2) return null;
   const latitude = Number(pair[0]), longitude = Number(pair[1]);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
-  const p = item.properties;
-  const meta = p?.get?.('metaDataProperty.GeocoderMetaData') || {};
-  const name = p?.get?.('name') || meta?.Address?.formatted || '';
-  const description = p?.get?.('description') || '';
+  const properties = item?.properties;
+  const meta = properties?.get?.('metaDataProperty.GeocoderMetaData') || {};
+  const name = properties?.get?.('name') || meta?.Address?.formatted || '';
+  const description = properties?.get?.('description') || '';
+  const formattedAddress = meta?.Address?.formatted || meta?.text
+    || properties?.get?.('text') || [name, description].filter(Boolean).join(', ');
   return {
     latitude, longitude, point: { latitude, longitude },
     name: String(name || '').trim(), title: String(name || '').trim(),
     subtitle: String(description || '').trim(),
-    formattedAddress: String(meta?.text || p?.get?.('text') || [name, description].filter(Boolean).join(', ')).trim()
+    formattedAddress: String(formattedAddress || '').trim()
   };
 }
 
 async function geocode(query, options = {}) {
   const maps = await loadMapsApi();
-  const bounds = boundsFor(options.userPosition);
-  const response = await maps.geocode(query, {
-    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))),
-    ...(bounds ? { boundedBy: bounds, strictBounds: false } : {})
-  });
+  const geocodeOptions = {
+    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10)))
+  };
+  if (options.kind) geocodeOptions.kind = options.kind;
+  // Location is a ranking hint, never a hard geographic fence. Typed addresses
+  // must remain searchable even when a traveller is outside the service region.
+  if (Array.isArray(options.boundedBy)) geocodeOptions.boundedBy = options.boundedBy;
+  if (typeof options.strictBounds === 'boolean') geocodeOptions.strictBounds = options.strictBounds;
+  const response = await maps.geocode(query, geocodeOptions);
   const result = [];
   const objects = response?.geoObjects;
   for (let i = 0; i < Number(objects?.getLength?.() || 0); i += 1) {
@@ -95,8 +95,9 @@ export async function suggest(query, options = {}) {
     throw new Error('Для подсказок адресов нужен отдельный ключ Geosuggest API Яндекса.');
   }
   const maps = await loadMapsApi();
-  const bounds = boundsFor(options.userPosition);
-  const rows = await maps.suggest(query, { results: 10, ...(bounds ? { boundedBy: bounds } : {}) });
+  const suggestOptions = { results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))) };
+  if (Array.isArray(options.boundedBy)) suggestOptions.boundedBy = options.boundedBy;
+  const rows = await maps.suggest(query, suggestOptions);
   return (Array.isArray(rows) ? rows : []).map(row => ({
     title: row.value || row.displayName || '',
     subtitle: row.displayName || '',
@@ -104,15 +105,34 @@ export async function suggest(query, options = {}) {
     uri: row.uri || null
   })).filter(item => item.title);
 }
-export async function searchText(query, options = {}) { return geocode(query, options); }
-export async function searchPoint(point, options = {}) {
-  const lat = Number(point?.latitude), lon = Number(point?.longitude);
-  return Number.isFinite(lat) && Number.isFinite(lon)
-    ? geocode(lat + ', ' + lon, { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
+
+export async function searchText(query, options = {}) {
+  return geocode(query, options);
 }
+
+export async function searchPoint(point, options = {}) {
+  const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
+  // Yandex JS API reverse geocoding accepts [latitude, longitude]. Passing a
+  // "lat, lon" string invokes forward text search and often returns no address.
+  const coordinates = [latitude, longitude];
+  const direct = await geocode(coordinates, {
+    ...options,
+    resultPageSize: options.resultPageSize || 3
+  });
+  if (direct.length) return direct;
+  return geocode(coordinates, {
+    ...options,
+    kind: options.kind || 'street',
+    resultPageSize: Math.max(2, Number(options.resultPageSize || 3))
+  });
+}
+
 export async function resolveURI(uri, options = {}) {
   return uri ? geocode(String(uri), { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
 }
+
 export async function findDrivingRoutes(points) {
   const maps = await loadMapsApi();
   const pairs = (Array.isArray(points) ? points : []).map(point => [Number(point.latitude), Number(point.longitude)]);

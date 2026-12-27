@@ -476,27 +476,31 @@ async function reverseGeocodeAddress(point) {
   const coordinateQuery = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   try {
     const results = await withLocationTimeout(
-      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 1, zoom: 16 }),
+      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 4 }),
       'Yandex reverse geocoding timed out',
       9000
     );
-    const address = formatStreetFirstAddress(results?.[0]);
-    if (address) return address;
+    for (const result of Array.isArray(results) ? results : []) {
+      const address = formatStreetFirstAddress(result);
+      if (address) return address;
+    }
   } catch (error) {
-    console.warn('LadyGo Yandex reverse geocoding failed; trying coordinate geocoder:', error?.message || error);
+    console.warn('LadyGo Yandex reverse geocoding failed:', error?.message || error);
   }
   try {
     const fallback = await withLocationTimeout(
-      yandexSearchText(coordinateQuery, { searchTypes: ['geo'], resultPageSize: 1, zoom: 16 }),
+      yandexSearchText(coordinateQuery, { resultPageSize: 2 }),
       'Yandex coordinate geocoding timed out',
       9000
     );
-    const address = formatStreetFirstAddress(fallback?.[0]);
-    if (address) return address;
+    for (const result of Array.isArray(fallback) ? fallback : []) {
+      const address = formatStreetFirstAddress(result);
+      if (address) return address;
+    }
   } catch (error) {
-    console.warn('LadyGo Yandex coordinate geocoding fallback failed:', error?.message || error);
+    console.warn('LadyGo Yandex coordinate text fallback failed:', error?.message || error);
   }
-  return '';
+  return 'Точка на карте (' + latitude.toFixed(5) + ', ' + longitude.toFixed(5) + ')';
 }
 
 function distanceBetweenCoordinatesKm(a, b) {
@@ -510,13 +514,14 @@ function distanceBetweenCoordinatesKm(a, b) {
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
 }
 
-async function findAddresses(query, userPosition = null) {
+async function findAddresses(query) {
   const clean = String(query || '').replace(/\s+/g, ' ').trim();
   if (clean.length < 2) return [];
+
   const parts = clean.split(/[,;]+/).map(part => part.trim()).filter(Boolean);
   const firstPart = parts.length > 1 ? parts[0] : '';
   const lastPart = parts.length > 1 ? parts[parts.length - 1] : '';
-  const looksLikeStreet = value => /\d|\b(ул\\.?|улица|пр\\.?|проспект|пер\\.?|переулок|ш\\.?|шоссе|дом|д\\.?|корп\\.?|кв\\.?)\b/i.test(value)
+  const looksLikeStreet = value => /\d|\b(ул\.?|улица|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|дом|д\.?|корп\.?|кв\.?)\b/i.test(value)
     || /\b(ленина|мира|победы|гагарина|советская|октябрьская|пушкина)\b/i.test(value);
   const cityAtEnd = parts.length > 1 && lastPart && !looksLikeStreet(lastPart);
   const cityAtStart = parts.length > 1 && firstPart && !looksLikeStreet(firstPart) && looksLikeStreet(lastPart);
@@ -524,81 +529,91 @@ async function findAddresses(query, userPosition = null) {
   const addressPart = explicitCity
     ? (cityAtStart ? parts.slice(1).join(', ') : parts.slice(0, -1).join(', '))
     : clean;
-  const variants = explicitCity ? [clean, explicitCity + ', ' + addressPart, addressPart + ', ' + explicitCity] : [clean];
-  const origin = explicitCity ? null : (userPosition || null);
-  const localStreetSearch = Boolean(origin && looksLikeStreet(clean));
+  const variants = explicitCity
+    ? [clean, addressPart + ', ' + explicitCity, explicitCity + ', ' + addressPart,
+       addressPart + ', ' + explicitCity + ', Россия', 'Россия, ' + explicitCity + ', ' + addressPart]
+    : [clean, clean + ', Россия'];
   const found = new Map();
+
   const addResolved = (item, point, fallbackLabel, fallbackDetail) => {
-    const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
+    const latitude = Number(point?.latitude ?? point?.point?.latitude);
+    const longitude = Number(point?.longitude ?? point?.point?.longitude);
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
       || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return;
-    const distanceKm = origin ? distanceBetweenCoordinatesKm(origin, { latitude, longitude }) : null;
-    // Yandex may return same-named streets from unrelated regions. For street
-    // queries without an explicit city, reject remote matches instead of
-    // presenting an arbitrary city as a valid address.
-    if (localStreetSearch && distanceKm > 80) return;
     const key = latitude.toFixed(5) + ':' + longitude.toFixed(5);
-    if (!found.has(key)) found.set(key, {
-      id: 'yandex:' + key,
-      label: String(item?.title || item?.name || fallbackLabel || clean).trim(),
-      detail: String(item?.subtitle || item?.formattedAddress || fallbackDetail || '').trim(),
-      latitude, longitude, distanceKm
-    });
+    if (!found.has(key)) {
+      const label = String(item?.title || item?.name || item?.label || fallbackLabel || clean).trim();
+      const detail = String(item?.subtitle || item?.formattedAddress || fallbackDetail || '').trim();
+      found.set(key, {
+        id: 'yandex:' + key,
+        label,
+        detail: detail && detail.toLocaleLowerCase() !== label.toLocaleLowerCase() ? detail : '',
+        latitude,
+        longitude
+      });
+    }
   };
+
   for (const searchText of [...new Set(variants)]) {
+    let suggestions = [];
     try {
-      const suggestions = await yandexSuggest(searchText, {
-        ...(origin ? { userPosition: { latitude: Number(origin.latitude), longitude: Number(origin.longitude) } } : {}),
-        types: ['geo'], suggestWords: false
+      // Do not bound address suggestions by the phone's GPS. A user can book
+      // in Kislovodsk while currently travelling in another country or city.
+      suggestions = await yandexSuggest(searchText, {
+        types: ['geo'], suggestWords: false, resultPageSize: 10
       });
-      const items = Array.isArray(suggestions) ? suggestions.slice(0, 12) : [];
-      const resolvedItems = await Promise.all(items.map(async item => {
-        let resolved = null;
-        let point = item?.center || null;
-        if (!point && item?.uri) {
-          try {
-            const matches = await yandexResolveURI(item.uri, {
-              ...(origin ? { userPosition: origin } : {}), searchTypes: ['geo'], resultPageSize: 1
-            });
-            resolved = matches?.[0] || null;
-            point = resolved?.point || null;
-          } catch (_) {}
-        }
-        if (!point) {
-          try {
-            const matches = await yandexSearchText(item?.searchText || item?.title || searchText, {
-              ...(origin ? { userPosition: origin } : {}), searchTypes: ['geo'], resultPageSize: 1
-            });
-            resolved = matches?.[0] || null;
-            point = resolved?.point || null;
-          } catch (_) {}
-        }
-        return point ? { item, resolved, point } : null;
-      }));
-      for (const result of resolvedItems) if (result) {
-        addResolved(result.item, result.point, addressPart || clean, result.resolved?.formattedAddress);
-      }
-      if (found.size >= 8) break;
     } catch (error) {
-      console.warn('LadyGo Yandex address variant failed:', searchText, error?.message || error);
+      console.warn('LadyGo Yandex Geosuggest unavailable; using Geocoder:', error?.message || error);
     }
-  }
-  if (!found.size) {
-    try {
-      const direct = await yandexSearchText(clean, {
-        ...(origin ? { userPosition: origin } : {}), searchTypes: ['geo'], resultPageSize: 12
-      });
-      for (const item of Array.isArray(direct) ? direct : []) {
-        addResolved(item, item?.point, addressPart || clean, item?.formattedAddress);
+
+    const items = (Array.isArray(suggestions) ? suggestions : []).slice(0, 8);
+    const resolvedItems = await Promise.all(items.map(async item => {
+      let matches = [];
+      if (item?.uri) {
+        try {
+          matches = await yandexResolveURI(item.uri, { resultPageSize: 2 });
+        } catch (error) {
+          console.warn('LadyGo Yandex suggestion URI lookup failed:', error?.message || error);
+        }
       }
-    } catch (error) {
-      console.warn('LadyGo Yandex direct geocoding failed:', error?.message || error);
+      if (!Array.isArray(matches) || !matches.length) {
+        try {
+          matches = await yandexSearchText(item?.searchText || item?.title || searchText, { resultPageSize: 3 });
+        } catch (error) {
+          console.warn('LadyGo Yandex suggestion geocoding failed:', error?.message || error);
+        }
+      }
+      return { item, matches: Array.isArray(matches) ? matches : [] };
+    }));
+
+    for (const { item, matches } of resolvedItems) {
+      for (const match of matches.slice(0, 2)) {
+        addResolved(
+          { ...match, title: item?.title || match?.title || match?.name,
+            subtitle: item?.subtitle || match?.subtitle },
+          match?.point || match,
+          addressPart || clean,
+          match?.formattedAddress
+        );
+      }
     }
+
+    // Always retain a direct Geocoder path. Geosuggest can be unavailable for
+    // a key or a particular query, and it may return suggestions without a URI.
+    if (found.size < 6) {
+      try {
+        const direct = await yandexSearchText(searchText, { resultPageSize: 10 });
+        for (const item of Array.isArray(direct) ? direct : []) {
+          addResolved(item, item?.point || item, item?.name || addressPart || clean, item?.formattedAddress);
+        }
+      } catch (error) {
+        console.warn('LadyGo Yandex direct geocoding failed:', searchText, error?.message || error);
+      }
+    }
+    if (found.size >= 10) break;
   }
-  return [...found.values()]
-    .sort((a, b) => origin ? (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity) : 0)
-    .slice(0, 10)
-    .map(({ distanceKm, ...item }) => item);
+
+  return [...found.values()].slice(0, 10);
 }
 
 class StatusScreenBoundary extends React.Component {
@@ -2080,27 +2095,29 @@ export default function LadyGoApp() {
   }, [session?.user?.id]);
 
   useEffect(() => {
-    if (!query.trim() || query.trim().length < 2) { setSuggestions([]); return; }
+    const searchText = String(query || '').trim();
+    if (searchText.length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return;
+    }
     let alive = true;
     const timer = setTimeout(async () => {
+      if (!alive) return;
       setSearching(true);
+      setSuggestions([]);
       try {
-        let searchOrigin = pickup;
-        if (!searchOrigin) {
-          try {
-            const cached = await Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 1000 });
-            if (cached?.coords && Number.isFinite(cached.coords.latitude) && Number.isFinite(cached.coords.longitude)) {
-              searchOrigin = { latitude: cached.coords.latitude, longitude: cached.coords.longitude };
-            }
-          } catch (_) {}
-        }
-        const result = await findAddresses(query, searchOrigin);
+        const result = await findAddresses(searchText);
         if (alive) setSuggestions(result);
-      } catch (_) { if (alive) setSuggestions([]); }
-      finally { if (alive) setSearching(false); }
-    }, 400);
+      } catch (error) {
+        console.warn('LadyGo address search failed:', error?.message || error);
+        if (alive) setSuggestions([]);
+      } finally {
+        if (alive) setSearching(false);
+      }
+    }, 350);
     return () => { alive = false; clearTimeout(timer); };
-  }, [query, pickup?.latitude, pickup?.longitude]);
+  }, [query]);
 
   const adminOrdersLoadPromiseRef = useRef(null);
   const loadAdminOrders = useCallback(async () => {
@@ -3232,10 +3249,10 @@ export default function LadyGoApp() {
     setDestinationText('Определяем адрес…');
     try {
       const label = await reverseGeocodeAddress(point);
-      setDestinationText(label || 'Адрес не найден — уточните точку на карте');
+      setDestinationText(label || ('Точка на карте (' + Number(point.latitude).toFixed(5) + ', ' + Number(point.longitude).toFixed(5) + ')'));
     } catch (error) {
       console.warn('LadyGo Yandex destination reverse geocoding failed:', error?.message || error);
-      setDestinationText('Адрес не найден — уточните точку на карте');
+      setDestinationText('Точка на карте (' + Number(point.latitude).toFixed(5) + ', ' + Number(point.longitude).toFixed(5) + ')');
     }
   };
 
@@ -3410,7 +3427,7 @@ export default function LadyGoApp() {
       return;
     }
     if (!session?.user?.id || !supabase) return;
-    if (!pickup || !destination || destinationStops.some(stop => !stop.point || !stop.address)) {
+    if (!pickup || !destination || !String(pickupText || '').trim() || !String(destinationText || '').trim() || destinationStops.some(stop => !stop.point || !stop.address)) {
       return Alert.alert('Укажи маршрут', 'Заполни все адреса по порядку и дождись расчёта маршрута.');
     }
     if (quote?.route_estimated === true || quote?.breakdown?.route_estimated === true) {
