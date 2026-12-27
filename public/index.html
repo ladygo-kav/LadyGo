@@ -31,10 +31,15 @@
       body { overflow: hidden; background: #F7F7F2; color: #17231C; font-family: Arial, sans-serif; -webkit-font-smoothing: antialiased; }
       #root { display: flex; min-height: 100%; height: 100%; flex: 1; width: 100%; }
       * { box-sizing: border-box; }
+      #ladygo-boot { min-height: 100%; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #13834B; font-weight: 800; font-size: 17px; }
+      #ladygo-boot-mark { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 20px; background: #13834B; color: #FFFFFF; font-size: 38px; font-weight: 900; box-shadow: 0 8px 24px rgba(19,131,75,.18); }
+      #ladygo-boot-spinner { width: 26px; height: 26px; border: 3px solid #DDECE2; border-top-color: #13834B; border-radius: 50%; animation: ladygo-spin .8s linear infinite; }
+      @keyframes ladygo-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #ladygo-boot-spinner { animation: none; } }
     </style>
   </head>
   <body>
     <noscript>Для работы LadyGo включите JavaScript в браузере.</noscript>
-    <div id="root"></div>
+    <div id="root"><div id="ladygo-boot" role="status" aria-live="polite"><div id="ladygo-boot-mark">L</div><div>LadyGo</div><div id="ladygo-boot-spinner" aria-hidden="true"></div><span>Загружаем приложение…</span></div></div>
   </body>
 </html>

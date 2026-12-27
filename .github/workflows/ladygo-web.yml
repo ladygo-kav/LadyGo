@@ -34,7 +34,7 @@ jobs:
           test -n "$EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY" || { echo "::error::Add EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY in GitHub Actions secrets before deployment."; exit 1; }
           test -n "$EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY" || { echo "::error::Add the separately enabled Geosuggest key as EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY before deployment."; exit 1; }
       - name: Export browser application
-        run: npx expo export --platform web --output-dir dist --clear --no-minify
+        run: npx expo export --platform web --output-dir dist --clear
         env:
           EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY }}
           EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY }}
