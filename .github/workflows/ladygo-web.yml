@@ -1,0 +1,106 @@
+name: LadyGo web build and deployment
+on:
+  push:
+    branches:
+      - main
+      - web-parity-2026-12-27
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Require Yandex browser keys before production deployment
+        if: github.ref == 'refs/heads/main'
+        env:
+          EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY }}
+          EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY }}
+        run: |
+          test -n "$EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY" || { echo "::error::Add EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY in GitHub Actions secrets before deployment."; exit 1; }
+          test -n "$EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY" || { echo "::error::Add the separately enabled Geosuggest key as EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY before deployment."; exit 1; }
+      - name: Export browser application
+        run: npx expo export --platform web --output-dir dist
+        env:
+          EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY }}
+          EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY }}
+      - name: Verify static site files
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Exported web files:"
+          find dist -maxdepth 2 -type f -printf '%P\n' | sort
+          touch dist/.nojekyll
+          for path in index.html download.html privacy.html app-update.json robots.txt sitemap.xml manifest.webmanifest sw.js favicon.svg icon.png CNAME .nojekyll; do
+            if [ ! -s "dist/$path" ]; then
+              echo "::error::Missing required web deployment file: dist/$path"
+              exit 1
+            fi
+          done
+          if ! grep -Eq '<title>[^<]*LadyGo[^<]*</title>' dist/index.html; then
+            echo "::error::The exported application page has no LadyGo document title."
+            grep -n '<title' dist/index.html || true
+            exit 1
+          fi
+          if ! grep -Fq 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk' dist/download.html; then
+            echo "::error::The exported download page does not point to the official latest LadyGo APK."
+            grep -n 'LadyGo.apk\|download' dist/download.html | head -20 || true
+            exit 1
+          fi
+      - name: Run web parity checks
+        run: npm run test:web
+      - name: Upload web build artifact for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: ladygo-web-dist
+          path: dist/
+          if-no-files-found: error
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: web-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Set LadyGo canonical Pages domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api --method PUT "/repos/${GITHUB_REPOSITORY}/pages" \
+            -H "Accept: application/vnd.github+json" \
+            -f cname="ladygo-kav.ru" \
+            -f build_type="workflow"; then
+            echo "Configured GitHub Pages custom domain: ladygo-kav.ru"
+          else
+            echo "::warning::GitHub did not allow GITHUB_TOKEN to update the Pages custom domain. Set Settings → Pages → Custom domain to ladygo-kav.ru and select Save."
+          fi
+      - name: Configure GitHub Pages for Actions deployment
+        uses: actions/configure-pages@v5
+      - name: Download verified web build
+        uses: actions/download-artifact@v4
+        with:
+          name: ladygo-web-dist
+          path: dist/
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+      - name: Deploy LadyGo web application
+        id: deployment
+        uses: actions/deploy-pages@v4

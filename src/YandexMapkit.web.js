@@ -1,0 +1,220 @@
+import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from 'react';
+import { Text, View } from 'react-native';
+
+let apiPromise = null;
+
+function loadMapsApi() {
+  if (typeof window === 'undefined') return Promise.reject(new Error('Яндекс Карты доступны только в браузере.'));
+  if (window.ymaps) return Promise.resolve(window.ymaps);
+  if (apiPromise) return apiPromise;
+  const key = process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY;
+  if (!key) return Promise.reject(new Error('Не настроен ключ JavaScript API Яндекс Карт.'));
+  const suggestKey = process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY;
+  apiPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    const timeout = window.setTimeout(() => { apiPromise = null; reject(new Error('Истекло время загрузки Яндекс Карт.')); }, 20000);
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU'
+      + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
+    script.async = true;
+    script.onload = () => {
+      if (!window.ymaps) { window.clearTimeout(timeout); apiPromise = null; reject(new Error('Яндекс Карты загрузились без API.')); return; }
+      window.ymaps.ready(() => { window.clearTimeout(timeout); resolve(window.ymaps); });
+    };
+    script.onerror = () => { window.clearTimeout(timeout); apiPromise = null; reject(new Error('Не удалось загрузить JavaScript API Яндекс Карт.')); };
+    document.head.appendChild(script);
+  });
+  return apiPromise;
+}
+
+function boundsFor(userPosition) {
+  const lat = Number(userPosition?.latitude), lon = Number(userPosition?.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  return [[lat - 0.12, lon - 0.18], [lat + 0.12, lon + 0.18]];
+}
+
+function normalize(item) {
+  const pair = item?.geometry?.getCoordinates?.();
+  if (!Array.isArray(pair) || pair.length < 2) return null;
+  const latitude = Number(pair[0]), longitude = Number(pair[1]);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const p = item.properties;
+  const meta = p?.get?.('metaDataProperty.GeocoderMetaData') || {};
+  const name = p?.get?.('name') || meta?.Address?.formatted || '';
+  const description = p?.get?.('description') || '';
+  return {
+    latitude, longitude, point: { latitude, longitude },
+    name: String(name || '').trim(), title: String(name || '').trim(),
+    subtitle: String(description || '').trim(),
+    formattedAddress: String(meta?.text || p?.get?.('text') || [name, description].filter(Boolean).join(', ')).trim()
+  };
+}
+
+async function geocode(query, options = {}) {
+  const maps = await loadMapsApi();
+  const bounds = boundsFor(options.userPosition);
+  const response = await maps.geocode(query, {
+    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))),
+    ...(bounds ? { boundedBy: bounds, strictBounds: false } : {})
+  });
+  const result = [];
+  const objects = response?.geoObjects;
+  for (let i = 0; i < Number(objects?.getLength?.() || 0); i += 1) {
+    const item = normalize(objects.get(i));
+    if (item) result.push(item);
+  }
+  return result;
+}
+
+export async function suggest(query, options = {}) {
+  if (!process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY) {
+    throw new Error('Для подсказок адресов нужен отдельный ключ Geosuggest API Яндекса.');
+  }
+  const maps = await loadMapsApi();
+  const bounds = boundsFor(options.userPosition);
+  const rows = await maps.suggest(query, { results: 10, ...(bounds ? { boundedBy: bounds } : {}) });
+  return (Array.isArray(rows) ? rows : []).map(row => ({
+    title: row.value || row.displayName || '',
+    subtitle: row.displayName || '',
+    searchText: row.value || row.displayName || '',
+    uri: row.uri || null
+  })).filter(item => item.title);
+}
+export async function searchText(query, options = {}) { return geocode(query, options); }
+export async function searchPoint(point, options = {}) {
+  const lat = Number(point?.latitude), lon = Number(point?.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lon)
+    ? geocode(lat + ', ' + lon, { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
+}
+export async function resolveURI(uri, options = {}) {
+  return uri ? geocode(String(uri), { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
+}
+export async function findDrivingRoutes(points) {
+  const maps = await loadMapsApi();
+  const pairs = (Array.isArray(points) ? points : []).map(point => [Number(point.latitude), Number(point.longitude)]);
+  if (pairs.length < 2 || pairs.some(pair => !pair.every(Number.isFinite))) return [];
+  const route = await maps.route(pairs, { mapStateAutoApply: false });
+  const path = route?.getPaths?.()?.get?.(0);
+  const geometry = route?.geometry || path?.geometry;
+  const coordinates = geometry?.getCoordinates?.() || path?.getCoordinates?.() || [];
+  return coordinates.length ? [{ points: coordinates.map(([latitude, longitude]) => ({ latitude, longitude })) }] : [];
+}
+
+export function Marker() { return null; }
+export function Polyline() { return null; }
+
+function labelFrom(node) {
+  if (node == null || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(labelFrom).join('');
+  return React.isValidElement(node) ? labelFrom(node.props?.children) : '';
+}
+
+function childItems(children) {
+  const markers = [], polylines = [];
+  React.Children.forEach(children, child => {
+    if (!React.isValidElement(child)) return;
+    if (child.type === Marker) markers.push(child.props);
+    if (child.type === Polyline) polylines.push(child.props);
+  });
+  return { markers, polylines };
+}
+
+export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwardedRef) {
+  const hostRef = useRef(null);
+  const mapRef = useRef(null);
+  const overlaysRef = useRef([]);
+  const propsRef = useRef(props);
+  propsRef.current = props;
+
+  const syncOverlays = useCallback(() => {
+    const map = mapRef.current, maps = typeof window !== 'undefined' ? window.ymaps : null;
+    if (!map || !maps) return;
+    overlaysRef.current.forEach(item => { try { map.geoObjects.remove(item); } catch (_) {} });
+    overlaysRef.current = [];
+    const { markers, polylines } = childItems(propsRef.current.children);
+    polylines.forEach(item => {
+      const points = (item.points || []).map(p => [Number(p.latitude), Number(p.longitude)]).filter(p => p.every(Number.isFinite));
+      if (points.length < 2) return;
+      const line = new maps.Polyline(points, {}, { strokeColor: item.strokeColor || '#2563EB', strokeWidth: Number(item.strokeWidth) || 6, strokeOpacity: 0.92 });
+      map.geoObjects.add(line); overlaysRef.current.push(line);
+    });
+    markers.forEach(item => {
+      const lat = Number(item.point?.latitude), lon = Number(item.point?.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const id = String(item.identifier || ''), label = labelFrom(item.children).trim().slice(0, 8);
+      const isDriver = id.includes('driver'), isDestination = id.includes('destination'), isStop = id.includes('stop');
+      const marker = new maps.Placemark([lat, lon], { iconCaption: label, hintContent: label || id }, {
+        preset: isDriver ? 'islands#blueAutoIcon' : isDestination ? 'islands#darkGreenCircleDotIcon' : isStop ? 'islands#orangeCircleIcon' : 'islands#greenCircleDotIcon',
+        zIndex: Number(item.zIndex) || 10, iconCaptionMaxWidth: 90
+      });
+      map.geoObjects.add(marker); overlaysRef.current.push(marker);
+    });
+  }, []);
+
+  useImperativeHandle(forwardedRef, () => ({
+    setCenter(position, options = {}) {
+      const map = mapRef.current;
+      if (map) {
+        const pair = [Number(position.latitude), Number(position.longitude)];
+        if (pair.every(Number.isFinite)) map.setCenter(pair, Number(position.zoom) || 15, { duration: Math.max(0, Number(options.durationSeconds || 0) * 1000) });
+      }
+      return Promise.resolve();
+    },
+    setZoom(zoom, options = {}) {
+      const map = mapRef.current;
+      const level = Number(zoom);
+      if (map && Number.isFinite(level)) map.setZoom(Math.max(3, Math.min(20, level)), { duration: Math.max(0, Number(options.durationSeconds || 0) * 1000) });
+      return Promise.resolve();
+    },
+    fitMarkers(points, options = {}) {
+      const map = mapRef.current;
+      const pairs = (Array.isArray(points) ? points : []).map(p => [Number(p.latitude), Number(p.longitude)]).filter(p => p.every(Number.isFinite));
+      if (map && pairs.length === 1) map.setCenter(pairs[0], 16, { duration: 300 });
+      if (map && pairs.length > 1) {
+        const lats = pairs.map(p => p[0]), lons = pairs.map(p => p[1]);
+        map.setBounds([[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]], {
+          checkZoomRange: true, zoomMargin: Math.max(24, Number(options.edgePadding?.top || 44))
+        });
+      }
+      return Promise.resolve();
+    }
+  }), []);
+
+  useEffect(() => {
+    let alive = true;
+    loadMapsApi().then(maps => {
+      if (!alive || !hostRef.current || mapRef.current) return;
+      const center = propsRef.current.cameraPosition || {};
+      const lat = Number(center.latitude) || 43.9052, lon = Number(center.longitude) || 42.7168;
+      const map = new maps.Map(hostRef.current, [lat, lon], {
+        center: [lat, lon], zoom: Number(center.zoom) || 14, controls: ['zoomControl', 'typeSelector']
+      }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
+      mapRef.current = map;
+      map.events.add('click', event => {
+        const pair = event.get('coords');
+        propsRef.current.onMapPress?.({ nativeEvent: { point: { latitude: Number(pair[0]), longitude: Number(pair[1]) } } });
+      });
+      propsRef.current.onMapReady?.();
+      propsRef.current.onMapLoaded?.();
+      syncOverlays();
+    }).catch(error => console.error('LadyGo Yandex Maps web adapter failed:', error));
+    return () => {
+      alive = false; overlaysRef.current = [];
+      if (mapRef.current) { try { mapRef.current.destroy(); } catch (_) {} mapRef.current = null; }
+    };
+  }, [syncOverlays]);
+
+  useEffect(() => { syncOverlays(); }, [props.children, syncOverlays]);
+  useEffect(() => {
+    const map = mapRef.current, center = props.cameraPosition || {};
+    const lat = Number(center.latitude), lon = Number(center.longitude);
+    if (map && Number.isFinite(lat) && Number.isFinite(lon)) map.setCenter([lat, lon], Number(center.zoom) || 14, { duration: 250 });
+  }, [props.cameraPosition?.latitude, props.cameraPosition?.longitude, props.cameraPosition?.zoom]);
+
+  return <View style={[{ flex: 1, minHeight: 180, width: '100%', overflow: 'hidden' }, props.style]}>
+    <View ref={hostRef} collapsable={false} style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+    {!process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY ? <View pointerEvents="none" style={{ position: 'absolute', left: 12, right: 12, bottom: 12, padding: 10, borderRadius: 12, backgroundColor: '#FFF9E9', borderWidth: 1, borderColor: '#E8D8AD' }}>
+      <Text style={{ color: '#765B26', fontSize: 11, fontWeight: '700' }}>Для отображения карты нужен отдельный ключ JavaScript API Яндекс Карт.</Text>
+    </View> : null}
+  </View>;
+});

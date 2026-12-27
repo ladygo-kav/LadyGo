@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ladygo",
+  "main": "cloudflare-workers/ladygo-api/worker.js",
+  "compatibility_date": "2026-12-27",
+  "workers_dev": true,
+  "previews": {}
+}

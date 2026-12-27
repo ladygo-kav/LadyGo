@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 const app = readFileSync(new URL('../src/LadyGoApp.js', import.meta.url), 'utf8');
+const nativeMapAdapter = readFileSync(new URL('../src/YandexMapkit.native.js', import.meta.url), 'utf8');
+const nativePlatform = readFileSync(new URL('../src/platform.native.js', import.meta.url), 'utf8');
 const rootApp = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/LadyGoUI.js', import.meta.url), 'utf8');
 const theme = readFileSync(new URL('../src/design-system.js', import.meta.url), 'utf8');
@@ -75,7 +77,7 @@ assert.ok(!app.includes('toSupabaseProxyUrl'), 'Supabase SDK generates media URL
 assert.ok(app.includes('createSignedDriverMediaUrls') && app.includes('signedMedia.get(driverMediaObjectPath') && !app.includes('toSupabaseProxyUrl'), 'Signed driver media URLs use batched Supabase Storage signing through the API gateway');
 assert.ok(pricingService.includes('await getRoadRoute(points)') && !pricingService.includes('body.route_distance_m') && !pricingService.includes('body.route_duration_s') && pricingService.includes('routeApiError("Бесплатный сервис построения маршрута временно недоступен. Повторите попытку.",502)'), 'Server ignores client-supplied route metrics and fails closed when free road routing is unavailable');
 assert.ok(pricingService.includes('router.project-osrm.org/route/v1/driving/') && !pricingService.includes('estimatedRoadKm'), 'Pricing uses OSRM road routes and never substitutes straight-line distance');
-assert.ok(!app.includes('geoapify.com') && app.includes('Яндекс Карты') && app.includes('LadyGo · MapKit'), 'Map view displays Yandex MapKit attribution');
+assert.ok(!app.includes('geoapify.com') && app.includes('Яндекс Карты') && app.includes('LadyGo · Яндекс Карты'), 'Map view displays the official Yandex Maps attribution');
 assert.ok(app.includes('unwrapFunctionError') && app.includes('response.clone().text()') && app.includes('JSON.parse(body)'), 'Edge Function response bodies are surfaced even when the response is not valid JSON');
 assert.ok(app.includes('Сервис расчёта стоимости временно недоступен') && app.includes('FunctionsRelayError') && app.includes('FunctionsFetchError'), 'Pricing failures distinguish server errors from connectivity errors');
 assert.ok(app.includes("from('notifications')") && app.includes("read_at"), 'Notification inbox loads and marks notifications read');
@@ -83,7 +85,7 @@ assert.ok(app.includes('let searchOrigin = pickup') && app.includes('findAddress
 assert.ok(app.includes("const [pickupText, setPickupText] = useState('')"), 'Pickup field does not default to the misleading My Location label');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit');
 assert.ok(!app.includes('Точка на карте ('), 'Pickup and destination fields never display raw GPS coordinates as an address');
-assert.ok(app.includes("from 'expo-yandex-mapkit'") && app.includes('YandexMapView') && app.includes('trafficVisible={false}') && app.includes('strokeColor="#2563EB"'), 'Production map renderer uses native Yandex MapKit with traffic hidden and a blue route distinct from green branding');
+assert.ok(app.includes("from './YandexMapkit'") && nativeMapAdapter.includes("from 'expo-yandex-mapkit'") && app.includes('YandexMapView') && app.includes('trafficVisible={false}') && app.includes('strokeColor="#2563EB"'), 'Platform adapter keeps native Android rendering on Yandex MapKit with traffic hidden and a blue route distinct from green branding');
 assert.ok(app.includes('onMapLoaded') && app.includes('onMapReady') && app.includes("setMapLoadState('loaded')"), 'Map loading and ready states use native Yandex MapKit events');
 assert.ok(app.includes('cameraRef.current.fitMarkers') && app.includes('cameraRef.current?.setCenter') && app.includes('cameraRef.current?.setZoom'), 'Yandex MapKit camera frames routes, follows GPS and supports zoom controls');
 assert.ok(app.includes('ImagePicker.requestCameraPermissionsAsync()') && app.includes("ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1]"), 'Driver profile photo is captured with the camera');
@@ -108,7 +110,7 @@ assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includ
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
 assert.ok(app.includes('buildRoadRoute(toPickup ? [origin, target] : [origin, ...routeStops, target])') && app.includes('orderedStops.map(stop => stop.latitude'), 'Driver route and Yandex Maps navigation include passenger-selected stops');
-assert.ok(app.includes("const passengerWorkspace = profile?.role === 'passenger' || (profile?.role === 'driver' && tab !== 'driver')") && app.includes("&& passengerWorkspace && (!passengerHasActiveTrip"), 'Driver passenger mode renders active passenger trips instead of a blank screen');
+assert.ok(app.includes("const passengerWorkspace = profile?.role === 'passenger' || (Platform.OS !== 'web' && profile?.role === 'driver' && tab !== 'driver')") && app.includes("&& passengerWorkspace && (!passengerHasActiveTrip"), 'Native driver passenger mode remains available while web driver mode is excluded');
 assert.ok(app.includes("ladygo-own-profile-") && app.includes("setInterval(refreshRole, 12000)") && app.includes("setDriverOrders([])"), 'Role revocation syncs immediately through Realtime and is recovered by bounded polling');
 assert.ok(app.includes("(tab === 'orders' || (tab === 'ride' && passengerHasActiveTrip))") && app.includes("!passengerHasActiveTrip ? <StatusScreenBoundary key=\"passenger-history-safe\"") && app.includes("История пока пуста") && app.includes("ordersLoadPromiseRef") && app.includes("class StatusScreenBoundary") && app.includes('screenLabel="passenger-history"') && app.includes('screenLabel="shared-history"') && app.includes('const historyRows = useMemo'), 'Passenger and staff history screens always render a guarded empty state');
 assert.ok(app.includes('const passengerHistoryRows = useMemo') && app.includes('passenger-history-safe') && app.includes('История пока пуста'), 'Passenger History renders a minimal empty state even when Supabase returns no rows');
@@ -227,7 +229,7 @@ assert.ok(app.includes('LADYGO_PHONE_ALREADY_REGISTERED') && app.includes('LADYG
 assert.ok(app.includes("if (register && !authData?.session)") && app.includes("setLoginWithEmail(true)"), 'Email-confirmation signup transitions to email login without prompting for a second registration');
 assert.ok(app.includes('try {\n  TaskManager.defineTask') && app.includes('notificationSetupError'), 'Optional native task and notification initialization cannot crash module evaluation when registration fails');
 assert.ok(rootApp.includes('retryScreen') && rootApp.includes('Повторить запуск'), 'Startup render error boundary offers an in-app retry');
-assert.ok(app.includes('resetPasswordForEmail(recoveryEmail') && app.includes("redirectTo: 'ladygo://reset-password'") && app.includes('Восстановление пароля') && app.includes('Отправить ссылку для сброса'), 'Forgot-password uses email reset links with the LadyGo deep-link callback');
+assert.ok(app.includes('resetPasswordForEmail(recoveryEmail') && app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes('Восстановление пароля') && app.includes('Отправить ссылку для сброса'), 'Forgot-password uses the website origin on web and the LadyGo deep-link callback on native');
 assert.ok(!app.includes('phoneRecoveryMode') && !app.includes('signInWithOtp({') && !app.includes('Отправить SMS-код'), 'Password recovery no longer exposes or sends SMS OTP');
 assert.ok(app.includes('emailRecoveryRequestInFlightRef.current') && app.includes('emailRecoveryCooldown') && app.includes('Почтовый лимит временно исчерпан'), 'Email recovery is single-flight, throttled in the UI and explains the project-wide SMTP quota');
 assert.ok(app.includes('exchangeCodeForSession(code)') && app.includes('ladygo://reset-password'), 'Email recovery deep links exchange the PKCE code before password update');
@@ -240,11 +242,11 @@ assert.ok(app.includes('chooseSavedPlace(place)') && app.includes('saveCurrentPl
 assert.ok(app.includes('latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180'), 'Saved place coordinates are validated before saving and use');
 assert.ok(app.includes('markAllNotificationsRead'), 'Bulk notification read action exists');
 assert.ok(!app.includes("onPress={() => Alert.alert('Уведомления', 'Новых уведомлений пока нет.')"), 'Notification button is not a placeholder');
-assert.ok(app.includes('order.price_rub || order.estimated_price_rub || 0'), 'Assigned driver sees the fare after accepting the order');
-const driverScreenStart = app.indexOf("{tab === 'driver' && profile?.role === 'driver' && (() => {");
-const driverScreenEnd = app.indexOf("{tab === 'apply' &&", driverScreenStart);
+
+const driverScreenStart = app.indexOf("{Platform.OS !== 'web' && tab === 'driver' && profile?.role === 'driver' && (() => {");
+const driverScreenEnd = app.indexOf("{tab === 'history' &&", driverScreenStart);
 const driverScreen = app.slice(driverScreenStart, driverScreenEnd);
-assert.ok(driverScreen.includes('Заработано за сутки') && driverScreen.includes('fmt(order.price_rub') && driverScreen.includes("['accepted','arrived','in_progress'].includes(order.status)"), 'Driver sees the fare after accepting and during the active trip, plus daily earnings');
+assert.ok(driverScreen.includes('Заработано за сутки') && driverScreen.includes('fmt(order.price_rub)') && driverScreen.includes("order.status === 'completed' && order.price_rub != null") && !driverScreen.includes('Стоимость поездки') && !driverScreen.includes('fmt(order.estimated_price_rub'), 'Driver only sees a trip fare after completion while daily earnings remain visible');
 assert.ok(app.includes("ladygo_get_assigned_passenger_contact") && app.includes("driverPassengerContact?.phone"), 'Driver can access only the assigned passenger contact during an active trip');
 assert.ok(app.includes("supabase.rpc('ladygo_get_driver_orders'") && !app.includes("supabase.from('orders').select('*').eq('driver_id'"), 'Driver orders are loaded through the sanitized server RPC, not direct table reads');
 assert.ok(!app.includes('p_price: price') && !app.includes('driverPrices'), 'Driver client never reads or sends an order fare when accepting a trip');
@@ -272,7 +274,7 @@ assert.ok(app.includes("useAudioPlayer(require('../assets/sounds/driver_order.wa
 const rootComponentStart = app.indexOf('export default function LadyGoApp() {');
 const rootSessionState = app.indexOf("  const [session, setSession] = useState(null);", rootComponentStart);
 assert.ok(app.includes('function DriverOfferAudio()') && app.includes("useAudioPlayer(require('../assets/sounds/driver_order.wav'))") && app.includes('<DriverOfferAudio key={incomingOffer.offer_id} />') && rootComponentStart >= 0 && rootSessionState > rootComponentStart && !app.slice(rootComponentStart, rootSessionState).includes('useAudioPlayer('), 'Driver offer audio is allocated only after a driver receives an offer, not on every app launch');
-assert.ok(supabaseClient.includes("import { AppState } from 'react-native'") && supabaseClient.includes('supabase.auth.startAutoRefresh()') && supabaseClient.includes('supabase.auth.stopAutoRefresh()') && supabaseClient.includes('Promise.resolve(operation).catch'), 'Supabase token refresh follows foreground/background app lifecycle and handles rejected operations');
+assert.ok(supabaseClient.includes("import { AppState, Platform } from 'react-native'") && supabaseClient.includes("if (Platform.OS !== 'web')") && supabaseClient.includes('supabase.auth.startAutoRefresh()') && supabaseClient.includes('supabase.auth.stopAutoRefresh()') && supabaseClient.includes('Promise.resolve(operation).catch'), 'Supabase token refresh follows native foreground/background lifecycle and safely skips browser AppState handling');
 assert.ok(app.includes('Для номера найдено несколько старых аккаунтов') && app.includes('Войти по email'), 'Legacy duplicate phone accounts receive a clear email-login path without merging account data');
 
 console.log('LadyGo static smoke checks: PASS');
@@ -296,7 +298,7 @@ assert.ok(app.includes('avatar_signed_url: avatar') && app.includes('vehicle_pho
 assert.ok(app.includes("ladygo_get_passenger_trip_driver_contacts") && app.includes('o.driver_full_name') && app.includes('o.driver_phone') && app.includes('o.vehicle_color') && app.includes('Позвонить водителю'), 'Passenger trip history shows the assigned driver phone and vehicle identity with direct calling');
 assert.ok(app.includes('tel:+79911121227') && app.includes('tel:+79287654333') && app.includes('Позвонить в поддержку'), 'Support screen exposes both direct support phone numbers');
 assert.ok(!app.includes('passenger_phone,pickup_address') && !app.includes('order.passenger_phone'), 'Admin driver trip history never selects the missing orders.passenger_phone column');
-assert.ok(app.includes("from 'expo-image-manipulator'") && app.includes('prepareDriverMediaBytes') && app.includes("cacheControl: '31536000'"), 'Driver photos and license images are resized, JPEG-compressed and cached before upload');
+assert.ok(nativePlatform.includes("from 'expo-image-manipulator'") && app.includes('prepareDriverMediaBytes') && app.includes("cacheControl: '31536000'"), 'Native driver photos and license images use the platform adapter, are resized, JPEG-compressed and cached before upload');
 assert.ok(app.includes('createSignedUrls(normalized') && app.includes('DRIVER_MEDIA_SIGNED_URL_TTL'), 'Driver media uses batched signed URLs with a longer expiry instead of one request per image');
 assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Photo compression module matches Expo SDK 55');
 
@@ -328,7 +330,7 @@ assert.ok(pricingService.includes('p_scheduled_at:body.scheduled_at??null') && p
 assert.ok(supabaseClient.includes("const DEFAULT_SUPABASE_URL = 'https://ladygo-api.nasral08-16.workers.dev/supabase'") && envFile.includes('EXPO_PUBLIC_SUPABASE_URL=https://ladygo-api.nasral08-16.workers.dev/supabase'), 'App and build use the independent API Worker as the primary route');
 assert.ok(supabaseClient.includes('SUPABASE_REQUEST_TIMEOUT_MS = 25000') && app.includes('Auth bootstrap exceeded 20 seconds'), 'Unavailable network cannot block app startup indefinitely');
 
-assert.ok(app.includes('LADYGO_UPDATE_POLICY_URL') && app.includes('https://ladygo.pages.dev/app-update.json'), 'App checks the remote mandatory-update policy');
+assert.ok(app.includes('LADYGO_UPDATE_POLICY_URL') && app.includes('https://ladygo-kav.ru/app-update.json'), 'App checks the remote mandatory-update policy');
 assert.ok(app.includes('compareLadyGoVersions') && app.includes('BackHandler.addEventListener') && app.includes('Обновите приложение'), 'Mandatory update gate compares versions and cannot be dismissed with Android back');
 assert.ok(app.includes('Linking.openURL(mandatoryUpdate.downloadUrl)') && app.includes('Обновить'), 'Mandatory update button opens the official download page');
 assert.ok(app.includes('AppState.addEventListener') && app.includes('setInterval(checkForRequiredUpdate'), 'Mandatory update policy is refreshed when the app returns and periodically');
