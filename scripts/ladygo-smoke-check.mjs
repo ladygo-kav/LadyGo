@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 
 const app = readFileSync(new URL('../src/LadyGoApp.js', import.meta.url), 'utf8');
 const nativeMapAdapter = readFileSync(new URL('../src/YandexMapkit.native.js', import.meta.url), 'utf8');
+const nativePlatform = readFileSync(new URL('../src/platform.native.js', import.meta.url), 'utf8');
 const rootApp = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/LadyGoUI.js', import.meta.url), 'utf8');
 const theme = readFileSync(new URL('../src/design-system.js', import.meta.url), 'utf8');
@@ -297,7 +298,7 @@ assert.ok(app.includes('avatar_signed_url: avatar') && app.includes('vehicle_pho
 assert.ok(app.includes("ladygo_get_passenger_trip_driver_contacts") && app.includes('o.driver_full_name') && app.includes('o.driver_phone') && app.includes('o.vehicle_color') && app.includes('Позвонить водителю'), 'Passenger trip history shows the assigned driver phone and vehicle identity with direct calling');
 assert.ok(app.includes('tel:+79911121227') && app.includes('tel:+79287654333') && app.includes('Позвонить в поддержку'), 'Support screen exposes both direct support phone numbers');
 assert.ok(!app.includes('passenger_phone,pickup_address') && !app.includes('order.passenger_phone'), 'Admin driver trip history never selects the missing orders.passenger_phone column');
-assert.ok(app.includes("from 'expo-image-manipulator'") && app.includes('prepareDriverMediaBytes') && app.includes("cacheControl: '31536000'"), 'Driver photos and license images are resized, JPEG-compressed and cached before upload');
+assert.ok(nativePlatform.includes("from 'expo-image-manipulator'") && app.includes('prepareDriverMediaBytes') && app.includes("cacheControl: '31536000'"), 'Native driver photos and license images use the platform adapter, are resized, JPEG-compressed and cached before upload');
 assert.ok(app.includes('createSignedUrls(normalized') && app.includes('DRIVER_MEDIA_SIGNED_URL_TTL'), 'Driver media uses batched signed URLs with a longer expiry instead of one request per image');
 assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Photo compression module matches Expo SDK 55');
 
