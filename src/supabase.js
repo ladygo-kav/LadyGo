@@ -19,6 +19,8 @@ const SUPABASE_BACKUP_BASE_URLS = [
 const SUPABASE_API_BASE_URLS = [...new Set([SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
 const SUPABASE_REQUEST_TIMEOUT_MS = 25000;
 const SUPABASE_STORAGE_TIMEOUT_MS = 45000;
+const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 12000;
+const SUPABASE_SIGNUP_TIMEOUT_MS = 15000;
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 500, 502, 503, 504, 520, 522, 523, 524]);
 // These POST RPCs are read-only operations. Mutating RPCs and all other writes
 // are deliberately excluded to prevent accidental duplicate orders/actions.
@@ -81,13 +83,18 @@ const fetchWithTimeout = async (input, init = {}) => {
   const retryable = ['GET', 'HEAD', 'OPTIONS'].includes(method) || safePasswordLogin || safePhonePasswordLogin || safeSignUp || safeReadRpc || safeReadFunction;
   const targets = getSupabaseRequestTargets(requestUrl, retryable);
   const externalSignal = init?.signal || (isRequest ? input.signal : null);
-  const timeoutMs = /\/storage\/v1\/object(?:\/|$)/.test(requestUrl)
-    ? SUPABASE_STORAGE_TIMEOUT_MS
-    : SUPABASE_REQUEST_TIMEOUT_MS;
+  const isStorageRequest = /\/storage\/v1\/object(?:\/|$)/.test(requestUrl);
   let lastError = null;
 
   for (let attempt = 0; attempt < targets.length; attempt += 1) {
     const targetUrl = targets[attempt];
+    const timeoutMs = isStorageRequest
+      ? SUPABASE_STORAGE_TIMEOUT_MS
+      : safePhonePasswordLogin
+        ? Math.max(6000, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 3000)
+        : safeSignUp
+          ? Math.max(9000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 3000)
+          : SUPABASE_REQUEST_TIMEOUT_MS;
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort();
     if (externalSignal?.aborted) controller.abort();
@@ -97,7 +104,11 @@ const fetchWithTimeout = async (input, init = {}) => {
     try {
       const requestInput = isRequest ? new Request(targetUrl, input.clone()) : targetUrl;
       const response = await fetch(requestInput, { ...init, signal: controller.signal });
-      if (retryable && RETRYABLE_HTTP_STATUSES.has(response.status) && attempt < targets.length - 1) {
+      const authRouteFallback = (safePasswordLogin || safePhonePasswordLogin || safeSignUp)
+        && (response.status === 403 || response.status === 404);
+      const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
+        && !(safeSignUp && response.status === 500);
+      if (retryable && (authRouteFallback || retryableTransientResponse) && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
         continue;
