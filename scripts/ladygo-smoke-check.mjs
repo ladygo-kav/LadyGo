@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 const app = readFileSync(new URL('../src/LadyGoApp.js', import.meta.url), 'utf8');
+const nativeMapAdapter = readFileSync(new URL('../src/YandexMapkit.native.js', import.meta.url), 'utf8');
 const rootApp = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/LadyGoUI.js', import.meta.url), 'utf8');
 const theme = readFileSync(new URL('../src/design-system.js', import.meta.url), 'utf8');
@@ -83,7 +84,7 @@ assert.ok(app.includes('let searchOrigin = pickup') && app.includes('findAddress
 assert.ok(app.includes("const [pickupText, setPickupText] = useState('')"), 'Pickup field does not default to the misleading My Location label');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit');
 assert.ok(!app.includes('Точка на карте ('), 'Pickup and destination fields never display raw GPS coordinates as an address');
-assert.ok(app.includes("from 'expo-yandex-mapkit'") && app.includes('YandexMapView') && app.includes('trafficVisible={false}') && app.includes('strokeColor="#2563EB"'), 'Production map renderer uses native Yandex MapKit with traffic hidden and a blue route distinct from green branding');
+assert.ok(app.includes("from './YandexMapkit'") && nativeMapAdapter.includes("from 'expo-yandex-mapkit'") && app.includes('YandexMapView') && app.includes('trafficVisible={false}') && app.includes('strokeColor="#2563EB"'), 'Platform adapter keeps native Android rendering on Yandex MapKit with traffic hidden and a blue route distinct from green branding');
 assert.ok(app.includes('onMapLoaded') && app.includes('onMapReady') && app.includes("setMapLoadState('loaded')"), 'Map loading and ready states use native Yandex MapKit events');
 assert.ok(app.includes('cameraRef.current.fitMarkers') && app.includes('cameraRef.current?.setCenter') && app.includes('cameraRef.current?.setZoom'), 'Yandex MapKit camera frames routes, follows GPS and supports zoom controls');
 assert.ok(app.includes('ImagePicker.requestCameraPermissionsAsync()') && app.includes("ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1]"), 'Driver profile photo is captured with the camera');
