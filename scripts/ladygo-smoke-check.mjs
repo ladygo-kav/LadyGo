@@ -241,11 +241,11 @@ assert.ok(app.includes('chooseSavedPlace(place)') && app.includes('saveCurrentPl
 assert.ok(app.includes('latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180'), 'Saved place coordinates are validated before saving and use');
 assert.ok(app.includes('markAllNotificationsRead'), 'Bulk notification read action exists');
 assert.ok(!app.includes("onPress={() => Alert.alert('Уведомления', 'Новых уведомлений пока нет.')"), 'Notification button is not a placeholder');
-assert.ok(app.includes('order.price_rub || order.estimated_price_rub || 0'), 'Assigned driver sees the fare after accepting the order');
+
 const driverScreenStart = app.indexOf("{tab === 'driver' && profile?.role === 'driver' && (() => {");
 const driverScreenEnd = app.indexOf("{tab === 'apply' &&", driverScreenStart);
 const driverScreen = app.slice(driverScreenStart, driverScreenEnd);
-assert.ok(driverScreen.includes('Заработано за сутки') && driverScreen.includes('fmt(order.price_rub') && driverScreen.includes("['accepted','arrived','in_progress'].includes(order.status)"), 'Driver sees the fare after accepting and during the active trip, plus daily earnings');
+assert.ok(driverScreen.includes('Заработано за сутки') && driverScreen.includes('fmt(order.price_rub)') && driverScreen.includes("order.status === 'completed' && order.price_rub != null") && !driverScreen.includes('Стоимость поездки') && !driverScreen.includes('fmt(order.estimated_price_rub'), 'Driver only sees a trip fare after completion while daily earnings remain visible');
 assert.ok(app.includes("ladygo_get_assigned_passenger_contact") && app.includes("driverPassengerContact?.phone"), 'Driver can access only the assigned passenger contact during an active trip');
 assert.ok(app.includes("supabase.rpc('ladygo_get_driver_orders'") && !app.includes("supabase.from('orders').select('*').eq('driver_id'"), 'Driver orders are loaded through the sanitized server RPC, not direct table reads');
 assert.ok(!app.includes('p_price: price') && !app.includes('driverPrices'), 'Driver client never reads or sends an order fare when accepting a trip');
