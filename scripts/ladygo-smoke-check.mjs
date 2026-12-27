@@ -369,3 +369,5 @@ const androidBuildWorkflowCheck = readFileSync(new URL('../.github/workflows/and
 assert.ok(androidBuildWorkflowCheck.includes("github.event.head_commit.modified") && androidBuildWorkflowCheck.includes("github.event.head_commit.added"), 'Android APK build detects release source changes in squash-merge push events');
 
 assert.ok(app.includes('{...mapPanResponder.panHandlers}') && app.includes('onMoveShouldSetPanResponder'), 'Passenger booking sheet handle supports vertical drag to resize the map');
+
+// Trigger the main-branch release validation and APK build after workflow condition repair.
