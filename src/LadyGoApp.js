@@ -1787,6 +1787,42 @@ export default function LadyGoApp() {
     };
   }, [profile?.role, session?.user?.id, driverOnline]);
 
+  const loadDriverOrders = useCallback(async () => {
+    if (!session?.user?.id || profile?.role !== 'driver' || !supabase) return;
+    setDriverLoading(true);
+    try {
+      const [presenceResult, driverOrdersResult, preordersResult, earningsResult, freezeResult] = await Promise.all([
+        supabase.from('driver_presence').select('is_online,updated_at').eq('driver_id', session.user.id).maybeSingle(),
+        supabase.rpc('ladygo_get_driver_orders'),
+        supabase.rpc('ladygo_get_available_preorders'),
+        supabase.rpc('ladygo_get_driver_earnings'),
+        supabase.from('driver_freezes').select('expires_at,reason').eq('driver_id', session.user.id).is('lifted_at', null).gt('expires_at', new Date().toISOString()).order('expires_at', { ascending: false }).limit(1).maybeSingle()
+      ]);
+      if (presenceResult.error && presenceResult.error.code !== 'PGRST116') throw presenceResult.error;
+      if (driverOrdersResult.error) throw driverOrdersResult.error;
+      if (preordersResult.error) throw preordersResult.error;
+      setAvailablePreorders(Array.isArray(preordersResult.data)?preordersResult.data.map(normalizeHistoryOrder).filter(Boolean):[]);
+      if (earningsResult.error) throw earningsResult.error;
+      if (freezeResult.error) throw freezeResult.error;
+      setDriverFreeze(freezeResult.data || null);
+      const safeOrders = Array.isArray(driverOrdersResult.data)
+        ? driverOrdersResult.data.map(normalizeHistoryOrder).filter(Boolean)
+        : [];
+      setDriverOrders(safeOrders);
+      setDriverEarnings(earningsResult.data || { amount_rub: 0, reset_at: null });
+      const presenceFresh = presenceResult.data?.updated_at &&
+        Date.now() - new Date(presenceResult.data.updated_at).getTime() < 90000;
+      setDriverOnline(Boolean(presenceResult.data?.is_online && presenceFresh));
+      if (presenceResult.data?.is_online && !presenceFresh) {
+        await supabase.rpc('ladygo_driver_heartbeat', {
+          p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null
+        });
+      }
+    } catch (e) {
+      Alert.alert('Не удалось загрузить заказы', translateError(e));
+    } finally { setDriverLoading(false); }
+  }, [session?.user?.id, profile?.role]);
+
   useEffect(() => {
     if (profile?.role !== 'driver' || !session?.user?.id || !supabase) return;
     loadDriverOrders();
@@ -2644,41 +2680,7 @@ export default function LadyGoApp() {
     } catch (e) { Alert.alert('Не удалось сохранить автомобиль', translateError(e)); }
     finally { setVehicleSaving(false); }
   };
-  const loadDriverOrders = useCallback(async () => {
-    if (!session?.user?.id || profile?.role !== 'driver' || !supabase) return;
-    setDriverLoading(true);
-    try {
-      const [presenceResult, driverOrdersResult, preordersResult, earningsResult, freezeResult] = await Promise.all([
-        supabase.from('driver_presence').select('is_online,updated_at').eq('driver_id', session.user.id).maybeSingle(),
-        supabase.rpc('ladygo_get_driver_orders'),
-        supabase.rpc('ladygo_get_available_preorders'),
-        supabase.rpc('ladygo_get_driver_earnings'),
-        supabase.from('driver_freezes').select('expires_at,reason').eq('driver_id', session.user.id).is('lifted_at', null).gt('expires_at', new Date().toISOString()).order('expires_at', { ascending: false }).limit(1).maybeSingle()
-      ]);
-      if (presenceResult.error && presenceResult.error.code !== 'PGRST116') throw presenceResult.error;
-      if (driverOrdersResult.error) throw driverOrdersResult.error;
-      if (preordersResult.error) throw preordersResult.error;
-      setAvailablePreorders(Array.isArray(preordersResult.data)?preordersResult.data.map(normalizeHistoryOrder).filter(Boolean):[]);
-      if (earningsResult.error) throw earningsResult.error;
-      if (freezeResult.error) throw freezeResult.error;
-      setDriverFreeze(freezeResult.data || null);
-      const safeOrders = Array.isArray(driverOrdersResult.data)
-        ? driverOrdersResult.data.map(normalizeHistoryOrder).filter(Boolean)
-        : [];
-      setDriverOrders(safeOrders);
-      setDriverEarnings(earningsResult.data || { amount_rub: 0, reset_at: null });
-      const presenceFresh = presenceResult.data?.updated_at &&
-        Date.now() - new Date(presenceResult.data.updated_at).getTime() < 90000;
-      setDriverOnline(Boolean(presenceResult.data?.is_online && presenceFresh));
-      if (presenceResult.data?.is_online && !presenceFresh) {
-        await supabase.rpc('ladygo_driver_heartbeat', {
-          p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null
-        });
-      }
-    } catch (e) {
-      Alert.alert('Не удалось загрузить заказы', translateError(e));
-    } finally { setDriverLoading(false); }
-  }, [session?.user?.id, profile?.role]);
+
 
   useEffect(() => {
     if (profile?.role !== 'driver' || !session?.user?.id) return;
