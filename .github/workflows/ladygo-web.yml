@@ -78,6 +78,18 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Set LadyGo canonical Pages domain
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api --method PUT "/repos/${GITHUB_REPOSITORY}/pages" \
+            -H "Accept: application/vnd.github+json" \
+            -f cname="ladygo-kav.ru" \
+            -f build_type="workflow"; then
+            echo "Configured GitHub Pages custom domain: ladygo-kav.ru"
+          else
+            echo "::warning::GitHub did not allow GITHUB_TOKEN to update the Pages custom domain. Set Settings → Pages → Custom domain to ladygo-kav.ru and select Save."
+          fi
       - name: Configure GitHub Pages for Actions deployment
         uses: actions/configure-pages@v5
       - name: Download verified web build
