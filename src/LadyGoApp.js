@@ -1888,7 +1888,7 @@ export default function LadyGoApp() {
   }, [profile?.role, session?.user?.id, driverOrders, driverLocation?.latitude, driverLocation?.longitude, driverRouteRefresh]);
 
   useEffect(() => {
-    if (!profile?.role || !session?.user?.id || !supabase || !Device.isDevice) return;
+    if (!profile?.role || !session?.user?.id || !supabase || (Platform.OS !== 'web' && !Device.isDevice)) return;
     if (Platform.OS === 'web') {
       let alive = true;
       const channel = supabase.channel('ladygo-web-notifications-' + session.user.id)
