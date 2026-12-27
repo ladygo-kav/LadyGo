@@ -11,6 +11,7 @@ const config = JSON.parse(read('app.json'));
 const pkg = JSON.parse(read('package.json'));
 const webRoot = read('App.web.js');
 const index = read('index.html');
+const publicIndex = read('public/index.html');
 const oldDownload = read('download.html');
 const publicUpdatePolicy = JSON.parse(read('public/app-update.json'));
 
@@ -44,5 +45,6 @@ assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
 assert.equal(publicUpdatePolicy.downloadUrl, 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk');
 assert.ok(!index.includes('ladygo.pages.dev') && index.includes('https://ladygo-kav.ru/'), 'Web metadata is canonical to ladygo-kav.ru, not pages.dev');
+assert.ok(publicIndex.includes('%WEB_TITLE%') && publicIndex.includes('https://ladygo-kav.ru/') && publicIndex.includes('ladygo-kav.ru/og-cover.svg') && publicIndex.includes('/manifest.webmanifest'), 'Expo Metro uses the public HTML template with the LadyGo title, canonical domain, social image and PWA metadata');
 assert.ok(!mapWeb.toLowerCase().includes('maplibre') && !mapWeb.toLowerCase().includes('openstreetmap') && !mapWeb.includes('google.com/maps'));
 console.log('LadyGo web-role and platform-adapter smoke checks passed.');
