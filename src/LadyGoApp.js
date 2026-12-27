@@ -4034,8 +4034,8 @@ export default function LadyGoApp() {
     {tab === 'ride' && profile?.role === 'passenger' && !profile?.is_super_admin && !passengerHasActiveTrip && <View style={{ flex: 1, backgroundColor: '#F4F7F4' }}>
       <MapPanel pickup={pickup} destination={destination} destinationStops={destinationStops} route={route} onLocate={locate} onPickDestination={pickDestinationOnMap} pickingDestination={pickingDestination} mapHeight={mapHeight}/>
       <ScrollView ref={scheduleScrollRef} style={st.sheet} contentContainerStyle={[st.sheetContent,{paddingTop:14,paddingBottom:30,gap:16,flexGrow:1}]} nestedScrollEnabled scrollEnabled removeClippedSubviews={false} scrollEventThrottle={16} onContentSizeChange={() => { if (scheduleEnabled && scheduleScrollPendingRef.current) { scheduleScrollPendingRef.current = false; requestAnimationFrame(() => scheduleScrollRef.current?.scrollToEnd({ animated: true })); } }} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentScreen} colors={[P.green]} tintColor={P.green}/>}>
-        <View style={{alignItems:'center',paddingTop:1,gap:7}}>
-          <View style={{width:38,height:4,borderRadius:4,backgroundColor:'#D8E1DA'}}/>
+        <View {...mapPanResponder.panHandlers} style={{alignItems:'center',paddingTop:1,paddingBottom:5,gap:7,minHeight:30,justifyContent:'center'}}>
+          <View style={{width:42,height:5,borderRadius:4,backgroundColor:'#C9D8CE'}}/>
           <View style={{width:'100%',flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
             <View>
               <Text style={{color:P.ink,fontSize:23,fontWeight:'900',letterSpacing:-0.5}}>Куда едем?</Text>
