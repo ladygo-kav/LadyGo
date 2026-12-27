@@ -20,22 +20,26 @@ class LadyGoWebErrorBoundary extends React.Component {
  }
 }
 function LadyGoDownloadBanner(){
- return <View accessibilityRole="header" style={{width:'100%',minHeight:50,backgroundColor:'#0E6D3D',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:12,paddingHorizontal:14,paddingVertical:6,flexWrap:'wrap'}}>
+ return <View accessibilityRole="header" style={{width:'100%',minHeight:48,backgroundColor:'#0E6D3D',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,paddingHorizontal:10,paddingVertical:0,flexWrap:'nowrap'}}>
   <Text style={{color:'#FFFFFF',fontSize:12,fontWeight:'700'}}>LadyGo для Android</Text>
   <TouchableOpacity
-   className="ladygo-download-cta"
    accessibilityRole="link"
    accessibilityLabel="Скачать приложение LadyGo для Android"
+   activeOpacity={0.88}
    onPress={()=>{if(typeof window!=='undefined')window.location.assign(LADYGO_APK_URL);}}
-   style={{minHeight:48,paddingHorizontal:15,borderRadius:10,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}}
-  ><Text style={{color:'#0E6D3D',fontSize:12,fontWeight:'900'}}>Скачать приложение <Text className="ladygo-download-arrow">↓</Text></Text></TouchableOpacity>
+   style={{minHeight:48,paddingHorizontal:4,alignItems:'center',justifyContent:'center'}}
+  >
+   <View className="ladygo-download-cta" style={{height:36,paddingHorizontal:13,borderRadius:9,backgroundColor:'#FFFFFF',alignItems:'center',justifyContent:'center'}}>
+    <Text style={{color:'#0E6D3D',fontSize:12,fontWeight:'900'}}>Скачать приложение <Text className="ladygo-download-arrow">↓</Text></Text>
+   </View>
+  </TouchableOpacity>
  </View>;
 }
 export default function LadyGoWebRoot(){
  React.useEffect(()=>{if(typeof navigator!=='undefined'&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('LadyGo service worker failed:',e?.message||e));},[]);
  return <View style={{flex:1,minHeight:'100dvh',width:'100%',backgroundColor:'#F7F7F2'}}>
   <View style={{position:'sticky',top:0,zIndex:1000,width:'100%'}}><LadyGoDownloadBanner/></View>
-  <View style={{flex:1,minHeight:'calc(100dvh - 50px)',width:'100%'}}>
+  <View style={{flex:1,minHeight:'calc(100dvh - 48px)',width:'100%'}}>
    <LadyGoWebErrorBoundary><LadyGoApp/></LadyGoWebErrorBoundary>
   </View>
  </View>;
