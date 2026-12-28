@@ -132,7 +132,7 @@ assert.ok(app.includes('Role-safe navigation: Android Back must never send admin
 assert.ok(app.includes('Passenger ETA is derived from the latest driver GPS point') && app.includes("supabase.functions.invoke('pricing-service', { body: { action: 'route', points: [origin, pickupPoint] } })") && app.includes('arrivalAt: Date.now()') && app.includes('etaRemainingMinutes'), 'Passenger arrival time is based on live driver GPS and a continuously updating ETA countdown');
 assert.ok(app.includes('driverLocationFresh') && app.includes('<= 90000'), 'Stale driver GPS is discarded instead of leaving a misleading arrival estimate on screen');
 assert.ok(app.includes("['history','clock','История'") && app.includes("['notifications','bell','Уведомления'") && app.includes("['orders','car','Поездка'"), 'Passenger trip screen preserves the dedicated history and utility tabs');
-assert.ok(app.includes('Точка на карте (') && app.includes('const result = await findAddresses(searchText)'), 'Pickup retains its coordinates as a usable address when reverse geocoding cannot name the building');
+assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && app.includes('setPickup(point)') && app.includes('const result = await findAddresses(searchText, contextPoint)'), 'Pickup coordinates remain available for ordering while the visible field avoids raw coordinates');
 assert.ok(app.includes("setOfferSecondsLeft(25)") && app.includes("useState(25)"), 'Driver offer timer is 25 seconds');
 assert.ok(!app.includes("city_id: 'kislovodsk'"), 'Pricing city is resolved from route coordinates by the server');
 assert.ok(!/попробуйте включить VPN/i.test(app), 'Passenger UI does not tell users to enable VPN');
@@ -144,10 +144,10 @@ assert.ok(workerSource.includes('https://ladygo.pages.dev') && workerSource.incl
 assert.ok(triggerFunctionSecurityMigration.includes('revoke all on function public.ladygo_prevent_driver_second_active_trip()') && triggerFunctionSecurityMigration.includes('revoke all on function public.ladygo_record_signup_legal_acceptance()'), 'Trigger-only SECURITY DEFINER functions cannot be called directly through the public API');
 assert.ok(app.includes('class StatusScreenBoundary extends React.Component') && app.includes('LadyGo screen render failed ('), 'Passenger and driver screen render failures are isolated and logged instead of crashing the app');
 assert.ok(app.includes('const cityAtStart = parts.length > 1') && app.includes('const variants = explicitCity') && app.includes("addressPart + ', ' + explicitCity"), 'Address search handles city before or after street and tries multiple Yandex query orders');
-assert.ok(app.includes('if (found.size < 6)') && app.includes('yandexSearchText(searchText'), 'Address search falls back to direct Yandex geocoding when suggestions are empty or incomplete');
+assert.ok(app.includes('if (found.size < 10)') && app.includes('yandexSearchText(searchText, searchOptions)'), 'Address search falls back to direct Yandex geocoding when suggestions are empty or incomplete');
 assert.ok(app.includes('trafficVisible={false}'), 'Yandex map disables green traffic overlay so the route remains visually distinct');
 assert.ok(app.includes("onMapReady={() => { setMapLoadError(''); setMapLoadState('loaded'); }}"), 'Yandex map loading overlay clears as soon as the native map is ready');
-assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('yandexSearchPoint') && app.includes('yandexSearchText(coordinateQuery'), 'Auto-detected GPS address uses Yandex reverse geocoding and a coordinate-search fallback');
+assert.ok(app.includes('function formatStreetFirstAddress(result)') && app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && app.includes('ADDRESS_UNRESOLVED_LABEL'), 'Auto-detected GPS address uses Yandex reverse geocoding and a clear unresolved-address label');
 assert.ok(app.includes('GPS position timeout') && app.includes('Location.getLastKnownPositionAsync({ maxAge: 120000, requiredAccuracy: 1000 })'), 'Driver online uses a recent GPS fix when high-accuracy GPS times out');
 assert.ok(app.includes('Push registration runs separately') && app.includes('driver push registration deferred'), 'Expo push registration cannot block the driver online action');
 assert.ok(pricingService.includes('const allTariffsMultiplier=1.05') && pricingService.includes('minimumFareRub=190') && pricingService.includes('femaleFare*tariffMultiplier*allTariffsMultiplier') && pricingService.includes('all_tariffs_multiplier:allTariffsMultiplier'), 'All fares are 30% cheaper than the previous multiplier and keep a 190 RUB floor');
@@ -215,11 +215,11 @@ assert.ok(app.includes('contentContainerStyle={st.adminTabs}') && app.includes('
 assert.ok(app.includes('showsHorizontalScrollIndicator={false}') && app.includes('width:136') && app.includes('minHeight:112'), 'Passenger tariffs use a horizontally scrollable selection row with compact cards on narrow phones');
 assert.ok(!app.includes("from('demo_orders')") && !app.includes('ТЕСТОВАЯ КАРТОЧКА ВОДИТЕЛЯ'), 'Production passenger/admin history does not show demo orders or simulated drivers');
 assert.ok(app.includes('tg: @acyma'), 'About/footer includes the requested author credit');
-assert.ok(app.includes('yandexSuggest') && app.includes('suggestWords: false') && !app.includes('userPosition: { latitude: Number(origin.latitude)'), 'Address suggestions use Yandex without GPS-based geographic bounds');
+assert.ok(app.includes('yandexSuggest') && app.includes('suggestWords: false') && app.includes('boundedBy ? { boundedBy }') && !app.includes('userPosition: { latitude: Number(origin.latitude)'), 'Address suggestions use Yandex and only soft-rank near the selected route point');
 assert.ok(app.includes("types: ['geo']") && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Yandex search returns addresses outside the current GPS city without a hard radius cutoff');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit only');
 assert.ok(!app.includes('Location.geocodeAsync(') && app.includes('yandexSearchText'), 'Forward address search uses Yandex MapKit search only and returns an empty result on failure');
-assert.ok(app.includes('Точка на карте (') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points can be used to calculate and submit a route when reverse geocoding has no building name');
+assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points remain usable to calculate and submit a route when reverse geocoding has no building name');
 assert.ok(app.includes('yandexSuggest') && app.includes('.slice(0, 10)'), 'Yandex address suggestions are bounded to ten native results');
 assert.ok(app.includes("from('saved_places')"), 'Saved places load, rename, and delete through the user-owned Supabase table');
 assert.ok(app.includes('function normalizeRussianNationalPhone') && app.includes("const [phoneDigitsInput, setPhoneDigitsInput] = useState('')"), 'Phone entry stores the national ten digits separately from the fixed +7 prefix');
@@ -364,7 +364,7 @@ assert.ok(app.includes("Math.max(300, (Dimensions.get('window').height - 145) * 
 assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !app.includes("borderTopColor:'#E8EEE9',gap:7}"), 'Booking action is scrollable inside the route sheet rather than fixed over address fields');
 assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
 
-assert.ok(app.includes('coordinateQuery = latitude.toFixed(6)') && app.includes('yandexSearchText(coordinateQuery'), 'Location reverse geocoding retries through the official Yandex coordinate geocoder when point lookup returns no address');
+assert.ok(app.includes("const ADDRESS_UNRESOLVED_LABEL = 'Адрес рядом не определён") && app.includes('yandexSearchPoint') && app.includes('reverseGeocodeAddress(point)'), 'Location reverse geocoding prefers named Yandex results instead of replacing the address with raw coordinates');
 
 const androidBuildWorkflowCheck = readFileSync(new URL('../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
 assert.ok(androidBuildWorkflowCheck.includes("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'"), 'Android APK build runs for every main-branch push and manual dispatch, including squash merges');
