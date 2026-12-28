@@ -3226,7 +3226,7 @@ export default function LadyGoApp() {
       setDestinationText(label || ADDRESS_UNRESOLVED_LABEL);
     } catch (error) {
       console.warn('LadyGo Yandex destination reverse geocoding failed:', error?.message || error);
-      setDestinationTextADDRESS_UNRESOLVED_LABEL;
+      setDestinationText(ADDRESS_UNRESOLVED_LABEL);
     }
   };
 
