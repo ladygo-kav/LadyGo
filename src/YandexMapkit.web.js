@@ -85,6 +85,35 @@ function normalize(item) {
   };
 }
 
+async function searchWithYandexControl(maps, query, options = {}) {
+  const SearchControl = maps?.control?.SearchControl;
+  if (typeof SearchControl !== 'function') return [];
+  const pageSize = Math.min(20, Math.max(1, Number(options.resultPageSize || 10)));
+  const controlOptions = {
+    provider: 'yandex#map',
+    results: pageSize,
+    noCentering: true,
+    noPlacemark: true,
+    noPopup: true,
+    noSuggestPanel: true,
+    useMapBounds: false,
+    searchCoordOrder: 'latlong',
+    ...(options.kind ? { kind: options.kind } : {}),
+    ...(Array.isArray(options.boundedBy) ? { boundedBy: options.boundedBy } : {})
+  };
+  const control = new SearchControl({ options: controlOptions });
+  // SearchControl is Yandex's own programmatic map-search provider. It is
+  // used when the standalone Geocoder call returns no objects or is denied.
+  await control.search(query, {
+    results: pageSize,
+    searchCoordOrder: 'latlong',
+    ...(options.kind ? { kind: options.kind } : {}),
+    ...(Array.isArray(options.boundedBy) ? { boundedBy: options.boundedBy } : {})
+  });
+  const rows = control.getResultsArray?.() || [];
+  return rows.map(normalize).filter(Boolean);
+}
+
 async function geocode(query, options = {}) {
   const maps = await loadMapsApi();
   const geocodeOptions = {
@@ -95,14 +124,35 @@ async function geocode(query, options = {}) {
   // must remain searchable even when a traveller is outside the service region.
   if (Array.isArray(options.boundedBy)) geocodeOptions.boundedBy = options.boundedBy;
   if (typeof options.strictBounds === 'boolean') geocodeOptions.strictBounds = options.strictBounds;
-  const response = await maps.geocode(query, geocodeOptions);
-  const result = [];
-  const objects = response?.geoObjects;
-  for (let i = 0; i < Number(objects?.getLength?.() || 0); i += 1) {
-    const item = normalize(objects.get(i));
-    if (item) result.push(item);
+
+  let direct = [];
+  let geocoderError = null;
+  try {
+    const response = await maps.geocode(query, geocodeOptions);
+    const objects = response?.geoObjects;
+    for (let i = 0; i < Number(objects?.getLength?.() || 0); i += 1) {
+      const item = normalize(objects.get(i));
+      if (item) direct.push(item);
+    }
+    if (direct.length) return direct;
+  } catch (error) {
+    geocoderError = error;
+    console.warn('LadyGo Yandex Geocoder request failed; trying Yandex map search:', error?.message || error);
   }
-  return result;
+
+  // An empty Geocoder response must not be treated as proof that an address
+  // does not exist. Retry through the documented Yandex SearchControl provider.
+  if (!(typeof query === 'string' && /^(?:ymapsbm1:|https?:\/\/)/i.test(query))) {
+    try {
+      const searched = await searchWithYandexControl(maps, query, options);
+      if (searched.length) return searched;
+    } catch (error) {
+      console.warn('LadyGo Yandex SearchControl lookup failed:', error?.message || error);
+      if (!geocoderError) geocoderError = error;
+    }
+  }
+  if (geocoderError) throw geocoderError;
+  return direct;
 }
 
 export async function suggest(query, options = {}) {
