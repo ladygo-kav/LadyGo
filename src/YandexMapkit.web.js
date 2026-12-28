@@ -114,19 +114,24 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // Yandex JS API reverse geocoding accepts [latitude, longitude]. Passing a
-  // "lat, lon" string invokes forward text search and often returns no address.
+  // Prefer a concrete house address; if the point is not inside a mapped
+  // building, step back to street and then locality instead of returning no name.
   const coordinates = [latitude, longitude];
-  const direct = await geocode(coordinates, {
-    ...options,
-    resultPageSize: options.resultPageSize || 3
-  });
-  if (direct.length) return direct;
-  return geocode(coordinates, {
-    ...options,
-    kind: options.kind || 'street',
-    resultPageSize: Math.max(2, Number(options.resultPageSize || 3))
-  });
+  const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
+  for (const kind of kinds) {
+    try {
+      const matches = await geocode(coordinates, {
+        ...options,
+        kind,
+        resultPageSize: Math.max(2, Number(options.resultPageSize || 4))
+      });
+      if (matches.length) return matches;
+    } catch (error) {
+      if (kind === kinds[kinds.length - 1]) throw error;
+      console.warn('LadyGo Yandex reverse geocoding kind lookup failed:', kind, error?.message || error);
+    }
+  }
+  return [];
 }
 
 export async function resolveURI(uri, options = {}) {
