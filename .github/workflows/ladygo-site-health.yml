@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASES=("https://api.ladygo-kav.ru/yandex" "https://ladygo-api.nasral08-16.workers.dev/yandex")
+          BASES=("https://ladygo-kav.ru/api/yandex" "https://ladygo-api.nasral08-16.workers.dev/yandex")
           ORIGIN="https://ladygo-kav.ru"
           ACTIVE_BASE=""
           probe_geocoder() {
@@ -56,7 +56,7 @@ jobs:
             if probe_geocoder "$base"; then break; fi
           done
           if [ -z "$ACTIVE_BASE" ]; then
-            echo "Neither the custom LadyGo API domain nor the workers.dev backup can resolve addresses."
+            echo "Neither the same-origin LadyGo API route nor the workers.dev backup can resolve addresses."
             exit 1
           fi
           check_geocode() {
@@ -125,11 +125,11 @@ jobs:
             if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html \
               && grep -q 'id="root"' /tmp/ladygo-home.html \
               && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-home.html \
-              && grep -Fq 'https://api.ladygo-kav.ru/app-static' /tmp/ladygo-home.html \
+              && grep -Fq 'https://ladygo-kav.ru/api/app-static' /tmp/ladygo-home.html \
               && grep -Fq 'https://ladygo-kav.ru/' /tmp/ladygo-home.html; then
               pass "ladygo-kav.ru serves the branded app shell with Cloudflare-first bundle delivery and same-origin fallback."
               BUNDLE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' /tmp/ladygo-home.html | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
-              BUNDLE_URL="https://api.ladygo-kav.ru/app-static$BUNDLE_PATH"
+              BUNDLE_URL="https://ladygo-kav.ru/api/app-static$BUNDLE_PATH"
               BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
               if [ "$BUNDLE_CODE" != "200" ]; then
                 BUNDLE_URL="https://ladygo-api.nasral08-16.workers.dev/app-static$BUNDLE_PATH"
@@ -166,10 +166,10 @@ jobs:
 
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
-          APK_URL="https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"
+          APK_URL="https://ladygo-kav.ru/api/supabase/functions/v1/ladygo-apk-download"
           APK_BACKUP_URL="https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"
           if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' \
-            && grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-download.html \
+            && grep -Fq 'https://ladygo-kav.ru/api/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-download.html \
             && grep -Fq "$APK_BACKUP_URL" /tmp/ladygo-download.html \
             && grep -Fq "get('autostart')==='1'" /tmp/ladygo-download.html \
             && ! grep -Eqi 'github\.com/nasral0816-netizen|nasral0816-netizen|ladygo-download\.onrender\.com' /tmp/ladygo-download.html; then
@@ -228,7 +228,7 @@ jobs:
 
           MOBILE_CODE="$(curl -sS --max-time 25 -A 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' -o /tmp/ladygo-mobile.html -w '%{http_code}' https://ladygo-kav.ru/ 2>&1)"
           add_report "ANDROID USER-AGENT: $MOBILE_CODE"
-          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-mobile.html && grep -q 'id="root"' /tmp/ladygo-mobile.html && grep -Eq 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the branded LadyGo web app shell."; else fail "Android user-agent web app check failed."; fi
+          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-mobile.html && grep -q 'id="root"' /tmp/ladygo-mobile.html && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-mobile.html && grep -Fq 'https://ladygo-kav.ru/api/app-static' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the branded LadyGo web app shell."; else fail "Android user-agent web app check failed."; fi
 
           printf '%s' "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           {
@@ -350,7 +350,7 @@ jobs:
             // Test the same secured Yandex Geocoder/Geosuggest Worker used by the web app.
             // JS key #3 renders the map; Geocoder #4 and Geosuggest #5 remain Worker secrets.
             const geocoder = await page.evaluate(async () => {
-              const base = 'https://api.ladygo-kav.ru/yandex';
+              const base = 'https://ladygo-kav.ru/api/yandex';
               const request = async path => {
                 try {
                   const response = await fetch(base + path, {
