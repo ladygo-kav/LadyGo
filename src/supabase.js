@@ -75,10 +75,17 @@ const fetchWithTimeout = async (input, init = {}) => {
     ? requestUrl.match(/\/functions\/v1\/([a-z0-9_-]+)(?:\?|$)/i)
     : null;
   let functionAction = null;
-  if (typeof init?.body === 'string') {
-    try { functionAction = JSON.parse(init.body)?.action || null; } catch (_) {}
-  } else if (init?.body && typeof init.body === 'object' && !Array.isArray(init.body)) {
-    functionAction = init.body.action || null;
+  const functionBody = typeof init?.body === 'string' ? init.body
+    : (init?.body && typeof init.body === 'object' && !Array.isArray(init.body) ? init.body : null);
+  if (typeof functionBody === 'string') {
+    try { functionAction = JSON.parse(functionBody)?.action || null; } catch (_) {}
+  } else if (functionBody) {
+    functionAction = functionBody.action || null;
+  } else if (isRequest && functionMatch) {
+    try {
+      const requestBody = await input.clone().text();
+      functionAction = requestBody ? JSON.parse(requestBody)?.action || null : null;
+    } catch (_) {}
   }
   const allowedFunctionActions = functionMatch
     ? SAFE_READ_FUNCTION_ACTIONS.get(functionMatch[1].toLowerCase())
