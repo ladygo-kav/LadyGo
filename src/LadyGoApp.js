@@ -505,14 +505,14 @@ function distanceBetweenCoordinatesKm(a, b) {
 }
 
 async function findAddresses(query, contextPoint) {
-  const clean = String(query || '').replace(/\\s+/g, ' ').trim();
+  const clean = String(query || '').replace(/\s+/g, ' ').trim();
   if (clean.length < 2) return [];
 
   const parts = clean.split(/[,;]+/).map(part => part.trim()).filter(Boolean);
   const firstPart = parts.length > 1 ? parts[0] : '';
   const lastPart = parts.length > 1 ? parts[parts.length - 1] : '';
-  const looksLikeStreet = value => /\\d|\\b(ул\\.?|улица|пр\\.?|проспект|пер\\.?|переулок|ш\\.?|шоссе|дом|д\\.?|корп\\.?|кв\\.?)\\b/i.test(value)
-    || /\\b(ленина|мира|победы|гагарина|советская|октябрьская|пушкина)\\b/i.test(value);
+  const looksLikeStreet = value => /\d|\b(ул\.?|улица|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|дом|д\.?|корп\.?|кв\.?)\b/i.test(value)
+    || /\b(ленина|мира|победы|гагарина|советская|октябрьская|пушкина)\b/i.test(value);
   const cityAtEnd = parts.length > 1 && lastPart && !looksLikeStreet(lastPart);
   const cityAtStart = parts.length > 1 && firstPart && !looksLikeStreet(firstPart) && looksLikeStreet(lastPart);
   const explicitCity = cityAtEnd ? lastPart : cityAtStart ? firstPart : '';
@@ -522,7 +522,7 @@ async function findAddresses(query, contextPoint) {
 
   // Yandex Geocoder often resolves Russian house numbers more reliably when
   // the street type and house number are explicit ("улица Горького, 14").
-  const houseMatch = addressPart.match(/^(?:(?:ул\\.?|улица|пр-т|проспект|пр\\.?|пер\\.?|переулок)\\s*)?(.+?)\\s+(\\d+[а-яёa-z]?(?:\\/\\d+)?(?:\\s*(?:к\\.?|корп\\.?|стр\\.?)\\s*\\d+[а-яёa-z]?)?)$/iu);
+  const houseMatch = addressPart.match(/^(?:(?:ул\.?|улица|пр-т|проспект|пр\.?|пер\.?|переулок)\s*)?(.+?)\s+(\d+[а-яёa-z]?(?:\/\d+)?(?:\s*(?:к\.?|корп\.?|стр\.?)\s*\d+[а-яёa-z]?)?)$/iu);
   const canonicalStreetAddress = houseMatch
     ? 'улица ' + houseMatch[1].trim() + ', ' + houseMatch[2].trim()
     : '';
