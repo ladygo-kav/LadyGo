@@ -259,84 +259,70 @@ jobs:
             }
             if (errors.length) console.log('BROWSER_WARNINGS=' + JSON.stringify(errors));
 
-            // Independently exercise the production Yandex Geocoder with the
-            // exact public JS API key embedded in the deployed app bundle.
+            // The maps JS key is only for rendering. Address requests now go
+            // through the secured Worker, which uses the server-only Geocoder
+            // and Geosuggest keys.
             const bundleSrc = state.scripts.find(src => src.includes('/_expo/static/js/web/'));
             if (!bundleSrc) throw new Error('Production Expo web bundle URL is missing.');
             const bundleResponse = await page.context().request.get(new URL(bundleSrc, 'https://ladygo-kav.ru').toString());
-            if (!bundleResponse.ok()) throw new Error('Production Expo bundle could not be fetched for Yandex key check.');
+            if (!bundleResponse.ok()) throw new Error('Production Expo bundle could not be fetched for Yandex map key check.');
             const bundle = await bundleResponse.text();
-            const keyMatch = bundle.match(/api-maps\.yandex\.ru\/2\.1\/\?apikey='\s*\+\s*encodeURIComponent\("([^"]+)"\)/);
-            if (!keyMatch) throw new Error('Could not locate the Yandex JS API key in production bundle.');
-            const directHttpUrl = 'https://geocode-maps.yandex.ru/v1/?apikey='
-              + encodeURIComponent(keyMatch[1])
-              + '&geocode=' + encodeURIComponent('Пятигорск, Россия')
-              + '&lang=ru_RU&format=json&results=1';
-            const directHttpResponse = await page.context().request.get(directHttpUrl, {
-              headers: { Referer: 'https://ladygo-kav.ru/' },
-              timeout: 20000
-            });
-            const directHttpBody = (await directHttpResponse.text()).slice(0, 900);
-            console.log('YANDEX_HTTP_GEOCODER=' + JSON.stringify({
-              status: directHttpResponse.status(),
-              body: directHttpBody
-            }));
-            const suggestKeyMatch = bundle.match(/suggest_apikey="\+encodeURIComponent\("([^"]+)"\)/);
-            if (!keyMatch || !suggestKeyMatch) throw new Error('Could not locate both public Yandex Maps and Geosuggest keys in the production bundle.');
+            const keyMatch = bundle.match(/api-maps\\.yandex\\.ru\\/2\\.1\\/\\?apikey='\\s*\\+\\s*encodeURIComponent\\("([^"]+)"\\)/);
+            if (!keyMatch) throw new Error('Could not locate the Yandex Maps JS API key in production bundle.');
             if (!await page.evaluate(() => Boolean(window.ymaps))) {
-              await page.addScriptTag({ url: 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(keyMatch[1]) + '&lang=ru_RU&suggest_apikey=' + encodeURIComponent(suggestKeyMatch[1]) });
-            }
-            // The deployed app uses ymaps.geocode from the JavaScript API.
-            // The standalone HTTP Geocoder v1 endpoint is a separate product/key
-            // and its 403 must not prevent testing the actual browser API.
-            if (!directHttpResponse.ok()) {
-              console.warn('Standalone Yandex HTTP Geocoder endpoint unavailable; testing JS API Geocoder separately.');
+              await page.addScriptTag({
+                url: 'https://api-maps.yandex.ru/2.1/?apikey='
+                  + encodeURIComponent(keyMatch[1]) + '&lang=ru_RU&coordorder=latlong'
+              });
             }
             const geocoder = await page.evaluate(async () => {
-              await new Promise((resolve, reject) => {
-                if (!window.ymaps) return reject(new Error('Yandex Maps API did not initialise.'));
-                window.ymaps.ready(resolve);
-              });
-              const geocode = async query => {
+              const base = 'https://ladygo-api.nasral08-16.workers.dev/yandex';
+              const request = async (path, shape) => {
                 try {
-                  const response = await Promise.race([
-                    window.ymaps.geocode(query, { results: 5, searchCoordOrder: 'latlong' }),
-                    new Promise((_, reject) => setTimeout(() => reject(new Error('Yandex Geocoder request timed out after 12 seconds.')), 12000))
-                  ]);
-                  const rows = response?.geoObjects;
+                  const response = await fetch(base + path, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                  const payload = await response.json();
+                  const members = payload?.response?.GeoObjectCollection?.featureMember;
+                  const rows = Array.isArray(members) ? members : [];
                   return {
-                    count: Number(rows?.getLength?.() || 0),
-                    first: rows?.getLength?.() ? String(rows.get(0)?.properties?.get?.('name') || '') : '',
-                    error: ''
+                    status: response.status,
+                    count: rows.length,
+                    first: rows[0]?.GeoObject?.name || '',
+                    error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
                   };
                 } catch (error) {
-                  return { count: -1, first: '', error: String(error?.message || error) };
+                  return { status: 0, count: -1, first: '', error: String(error?.message || error) };
                 }
               };
-              let suggestions;
+              const geocode = value => request('/geocode?geocode=' + encodeURIComponent(value)
+                + '&lang=ru_RU&results=5');
+              const typedCity = await geocode('Пятигорск, Россия');
+              const reverseGps = await geocode('42.716800,43.905200');
+              const typedStreet = await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия');
+              let suggestCity;
               try {
-                const rows = await Promise.race([
-                  window.ymaps.suggest('Пятигорск'),
-                  new Promise((_, reject) => setTimeout(() => reject(new Error('Yandex Geosuggest timed out after 8 seconds.')), 8000))
-                ]);
-                suggestions = { count: Array.isArray(rows) ? rows.length : 0, first: rows?.[0]?.value || '', error: '' };
+                const response = await fetch(base + '/suggest?text=' + encodeURIComponent('Пятигорск')
+                  + '&lang=ru_RU&results=5&types=geo&print_address=1&attrs=uri',
+                  { headers: { Accept: 'application/json' }, cache: 'no-store' });
+                const payload = await response.json();
+                suggestCity = {
+                  status: response.status,
+                  count: Array.isArray(payload?.results) ? payload.results.length : 0,
+                  first: payload?.results?.[0]?.title?.text || '',
+                  error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
+                };
               } catch (error) {
-                suggestions = { count: -1, first: '', error: String(error?.message || error) };
+                suggestCity = { status: 0, count: -1, first: '', error: String(error?.message || error) };
               }
-              return {
-                apiCoordOrder: window.ymaps.meta?.coordinatesOrder || 'unknown',
-                typedCity: await geocode('Пятигорск, Россия'),
-                reverseGps: await geocode([43.9052, 42.7168]),
-                typedStreet: await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия'),
-                suggestCity: suggestions
-              };
+              return { typedCity, reverseGps, typedStreet, suggestCity };
             });
-            console.log('YANDEX_GEOCODER_STATE=' + JSON.stringify(geocoder));
+            console.log('YANDEX_WORKER_GEOCODER_STATE=' + JSON.stringify(geocoder));
             if (geocoder.typedCity.count < 1) {
-              throw new Error('Yandex Geocoder could not resolve Пятигорск: ' + JSON.stringify(geocoder.typedCity) + '; Yandex HTTP errors: ' + JSON.stringify(yandexHttpErrors) + '. Check Geocoder activation and production key restrictions.');
+              throw new Error('LadyGo server-side Yandex Geocoder could not resolve Пятигорск: '
+                + JSON.stringify(geocoder.typedCity) + '. Check the Cloudflare Worker YANDEX_GEOCODER_API_KEY secret.');
             }
             if (geocoder.reverseGps.count < 1) {
-              throw new Error('Yandex JS reverse geocoding failed for [latitude, longitude]: ' + JSON.stringify(geocoder.reverseGps) + '; Yandex HTTP errors: ' + JSON.stringify(yandexHttpErrors));
+              throw new Error('LadyGo server-side Yandex reverse geocoding failed for the Kislovodsk test point: '
+                + JSON.stringify(geocoder.reverseGps));
             }
           } finally {
             await browser.close();
