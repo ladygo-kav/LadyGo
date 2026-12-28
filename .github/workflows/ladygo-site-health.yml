@@ -220,7 +220,7 @@ jobs:
           POLICY_MINIMUM="$(printf '%s' "$UPDATE_POLICY" | jq -r '.minimumVersion // empty' 2>/dev/null || true)"
           RELEASE_VERSION="${RELEASE_TAG#v}"
           if [ -n "$RELEASE_VERSION" ] && [ -n "$POLICY_MINIMUM" ] \
-            && [ "$(printf '%s\\n%s\\n' "$POLICY_MINIMUM" "$RELEASE_VERSION" | sort -V | head -n 1)" = "$POLICY_MINIMUM" ]; then
+            && [ "$(printf '%s\n%s\n' "$POLICY_MINIMUM" "$RELEASE_VERSION" | sort -V | head -n 1)" = "$POLICY_MINIMUM" ]; then
             pass "Mandatory update floor $POLICY_MINIMUM does not exceed the latest downloadable APK $RELEASE_VERSION."
           else
             fail "Mandatory update floor $POLICY_MINIMUM is newer than the latest downloadable APK $RELEASE_VERSION; this would trap users in an update loop."
