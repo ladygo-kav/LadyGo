@@ -2755,6 +2755,14 @@ export default function LadyGoApp() {
     }
   }, [profile?.id, profile?.is_super_admin, session?.user?.id]);
 
+  // Load the admin workspaces when the admin tab opens, not only after
+  // a manual tap on a secondary button. The database RPCs enforce admin access.
+  useEffect(() => {
+    if ((profile?.role !== 'admin' && profile?.is_super_admin !== true) || !supabase || tab !== 'admin') return;
+    void loadAdminApplications();
+    if (profile?.is_super_admin === true) void loadAdminAccounts();
+  }, [profile?.role, profile?.is_super_admin, tab, loadAdminApplications, loadAdminAccounts]);
+
   const changeAdminAccess = async (email, grantAccess) => {
     if (profile?.id !== session?.user?.id || profile?.is_super_admin !== true || !supabase) return;
     try {
@@ -4760,7 +4768,14 @@ export default function LadyGoApp() {
           ['orders','Заказы',adminOrders.length],
           ['support','Поддержка',adminTickets.filter(x=>x.status==='open').length],
           ...(profile?.is_super_admin ? [['admins','Администраторы',adminAccounts.length]] : [])
-        ].map(([id,label,count])=><TouchableOpacity key={id} onPress={()=>{setAdminSection(id);if(id==='orders')loadAdminOrders();if(id==='support')loadAdminTickets();}} style={[st.adminTab,adminSection===id&&st.adminTabActive]}>
+        ].map(([id,label,count])=><TouchableOpacity key={id} onPress={()=>{
+          setAdminSection(id);
+          if(id==='applications')loadAdminApplications();
+          if(id==='drivers')loadAdminDrivers();
+          if(id==='orders')loadAdminOrders();
+          if(id==='support')loadAdminTickets();
+          if(id==='admins')loadAdminAccounts();
+        }} style={[st.adminTab,adminSection===id&&st.adminTabActive]}>
           <Text style={[st.adminTabText,adminSection===id&&st.adminTabTextActive]}>{label} · {count}</Text>
         </TouchableOpacity>)}
       </ScrollView>
