@@ -106,9 +106,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.66', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000030, 'Android versionCode is higher than the previous released APK');
-assert.equal(packageJson.version, '1.17.66', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.67', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000031, 'Android versionCode is higher than the previous released APK');
+assert.equal(packageJson.version, '1.17.67', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -248,6 +248,12 @@ assert.ok(phonePasswordLogin.includes('SUPABASE_SERVICE_ROLE_KEY') && phonePassw
 assert.ok(phonePasswordLogin.includes('profilePriority') && phonePasswordLogin.includes('is_super_admin') && phonePasswordLogin.includes('stop at the first correct') && !phonePasswordLogin.includes('Этот номер связан с несколькими аккаунтами'), 'Phone login resolves duplicate legacy phone profiles deterministically and authenticates only the first matching account');
 assert.ok(phoneAccountGuardMigration.includes('ladygo_guard_unique_profile_phone') && phoneAccountGuardMigration.includes('ladygo_unique_profile_phone_guard') && phoneAccountGuardMigration.includes('phone_match_count > 1'), 'Database prevents new duplicate phone profiles and refuses ambiguous administrator assignment by phone');
 assert.ok(app.includes('ladyGoLocationTaskInFlight') && app.includes('timeInterval: 20000') && app.includes("AppState.currentState === 'active'") && app.includes('}, 15000);'), 'Background GPS and driver polling are throttled to reduce runaway network work and ANRs');
+assert.ok(app.includes('async function getValidLadyGoSession') && app.includes('!active.access_token') && app.includes('await stopLadyGoBackgroundLocationTask()'), 'Background GPS never sends heartbeat without an access token and stops stale tasks after logout');
+assert.ok(app.includes('sendLadyGoDriverHeartbeat') && app.includes('auth.refreshSession()'), 'Driver heartbeat gets one authenticated refresh retry and never loops on permission failures');
+assert.ok(app.includes('const quoteInputKey = JSON.stringify') && app.includes('setTimeout(() => { void getQuote(); }, 450)') && app.includes('clearTimeout(quoteTimer)'), 'Quote recalculation is stable and debounced when pickup or destination coordinates change');
+assert.ok(app.includes('Шлюз или сервер расчёта отклонил запрос (HTTP 403)') && app.includes('Сервер расчёта:'), 'Quote errors preserve the actual server reason rather than falsely blaming the account');
+assert.ok(supabaseClient.includes('await input.clone().text()') && supabaseClient.includes('SAFE_READ_FUNCTION_ACTIONS'), 'Quote/route function actions are recognized for safe gateway failover when Supabase supplies a Request body');
+assert.ok(workerSource.includes('CORS is enforced by withholding Access-Control-Allow-Origin') && !workerSource.includes('status: 403'), 'Cloudflare API gateway does not return a misleading HTTP 403 for disallowed browser origins');
 assert.ok(app.includes("replace(/\\D/g, '')"), 'Phone input strips formatting characters before normalization');
 assert.ok(app.includes('chooseSavedPlace(place)') && app.includes('saveCurrentPlace'), 'Saved places can be selected as pickup/destination and current locations can be saved');
 assert.ok(app.includes('latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180'), 'Saved place coordinates are validated before saving and use');
@@ -316,8 +322,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.66', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000030, 'Android versionCode is incremented for the new in-place update');
+assert.equal(config.expo.version, '1.17.67', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000031, 'Android versionCode is incremented for the new in-place update');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
