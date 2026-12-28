@@ -103,9 +103,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.54', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000018, 'Android versionCode supports in-place updates from legacy installs');
-assert.equal(packageJson.version, '1.17.54', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.55', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000019, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(packageJson.version, '1.17.55', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -229,10 +229,11 @@ assert.ok(app.includes('LADYGO_PHONE_ALREADY_REGISTERED') && app.includes('LADYG
 assert.ok(app.includes("if (register && !authData?.session)") && app.includes("setLoginWithEmail(true)"), 'Email-confirmation signup transitions to email login without prompting for a second registration');
 assert.ok(app.includes('try {\n  TaskManager.defineTask') && app.includes('notificationSetupError'), 'Optional native task and notification initialization cannot crash module evaluation when registration fails');
 assert.ok(rootApp.includes('retryScreen') && rootApp.includes('Повторить запуск'), 'Startup render error boundary offers an in-app retry');
-assert.ok(app.includes('resetPasswordForEmail(recoveryEmail') && app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes('Восстановление пароля') && app.includes('Отправить ссылку для сброса'), 'Forgot-password uses the website origin on web and the LadyGo deep-link callback on native');
-assert.ok(!app.includes('phoneRecoveryMode') && !app.includes('signInWithOtp({') && !app.includes('Отправить SMS-код'), 'Password recovery no longer exposes or sends SMS OTP');
-assert.ok(app.includes('emailRecoveryRequestInFlightRef.current') && app.includes('emailRecoveryCooldown') && app.includes('Почтовый лимит временно исчерпан'), 'Email recovery is single-flight, throttled in the UI and explains the project-wide SMTP quota');
-assert.ok(app.includes('exchangeCodeForSession(code)') && app.includes('ladygo://reset-password'), 'Email recovery deep links exchange the PKCE code before password update');
+
+
+
+
+assert.ok(!app.includes('resetPasswordForEmail') && !app.includes('PASSWORD_RECOVERY') && !app.includes('reset-password') && !app.includes('Забыли пароль?') && !app.includes('Восстановление пароля') && !app.includes('exchangeCodeForSession') && !app.includes('emailRecoveryCooldown'), 'Password reset and recovery flows are fully removed from the shared Android and web app');
 assert.ok(phonePasswordLogin.includes('SUPABASE_SERVICE_ROLE_KEY') && phonePasswordLogin.includes('auth.admin.getUserById') && phonePasswordLogin.includes('signInWithPassword') && !app.includes('SUPABASE_SERVICE_ROLE_KEY'), 'Phone login resolves legacy email identities server-side; the service role key is never shipped in the app');
 assert.ok(phonePasswordLogin.includes('profilePriority') && phonePasswordLogin.includes('is_super_admin') && phonePasswordLogin.includes('stop at the first correct') && !phonePasswordLogin.includes('Этот номер связан с несколькими аккаунтами'), 'Phone login resolves duplicate legacy phone profiles deterministically and authenticates only the first matching account');
 assert.ok(phoneAccountGuardMigration.includes('ladygo_guard_unique_profile_phone') && phoneAccountGuardMigration.includes('ladygo_unique_profile_phone_guard') && phoneAccountGuardMigration.includes('phone_match_count > 1'), 'Database prevents new duplicate phone profiles and refuses ambiguous administrator assignment by phone');
@@ -305,8 +306,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.54', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000018, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(config.expo.version, '1.17.55', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000019, 'Android versionCode supports in-place updates from legacy installs');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -320,9 +321,9 @@ assert.ok(app.includes("supabase.rpc('ladygo_admin_update_support_ticket'") && a
 assert.ok(app.includes('scheduleEnabled') && app.includes('parseLadyGoSchedule') && app.includes('scheduled_at: scheduledAt'), 'Passengers can schedule city and intercity rides');
 assert.ok(app.includes('keyboardType="number-pad"') && app.includes('formatLadyGoDateInput(value)') && app.includes('formatLadyGoTimeInput(value)') && app.includes('placeholder="ДД.ММ.ГГГГ"') && app.includes('placeholder="ЧЧ:ММ"') && app.includes('Например, 25.12.2026') && app.includes('Например, 14:30'), 'Preorder date and time use numeric-only entry with automatic separators and visible gray examples');
 assert.ok(app.includes('ref={scheduleScrollRef}') && app.includes('automaticallyAdjustKeyboardInsets') && app.includes('scrollToEnd({animated:true})'), 'Preorder inputs stay visible while the keyboard is open');
-assert.ok(app.includes('resetPasswordForEmail') && app.includes("event === 'PASSWORD_RECOVERY'") && app.includes('updateUser({ password: newPassword })') && app.includes('Забыли пароль?'), 'Email users can securely recover and replace a forgotten password');
-assert.ok(app.includes('resetPasswordForEmail(recoveryEmail') && app.includes('emailRecoveryRequestInFlightRef.current') && app.includes('ladygo://reset-password') && !app.includes('phoneRecoveryMode') && !app.includes('signInWithOtp({'), 'All accounts recover passwords by email only, without SMS OTP or replacement-account creation');
-assert.ok(app.includes('Linking.addEventListener') && app.includes('Linking.getInitialURL()') && app.includes('exchangeCodeForSession(code)') && app.includes('recoveryLinkSubscription.remove()'), 'Password recovery handles cold-start and warm deep links with a one-time PKCE exchange');
+
+
+
 assert.ok(theme.includes("subtle: '#F7F4EC'") && theme.includes("tinted: '#EEF4E9'"), 'App surfaces use a warm beige and green palette');
 assert.ok(app.includes('ladygo_get_available_preorders') && app.includes('ladygo_reserve_preorder') && app.includes('ladygo_start_preorder') && app.includes("['preorders','Предзаказы']"), 'Drivers can browse, reserve and start preorders');
 assert.ok(pricingService.includes('p_scheduled_at:body.scheduled_at??null') && pricingService.includes('const scheduledMillis=body.scheduled_at'), 'Pricing validates and persists scheduled ride times');
@@ -349,9 +350,9 @@ assert.ok(androidSignOut, 'Android account logout handler exists');
 assert.ok(androidSignOut[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Android logout ends only the current Supabase session');
 assert.ok(!androidSignOut[1].includes('setAuthMode'), 'Android logout does not call an undefined auth-mode setter');
 assert.ok(androidSignOut[1].includes('setSession(null)') && androidSignOut[1].includes('setProfile(null)'), 'Android logout clears the active session and profile');
-assert.ok(androidSignOut[1].includes('setRegister(false)') && androidSignOut[1].includes('setLoginWithEmail(false)') && androidSignOut[1].includes('setPasswordRecoveryMode(false)'), 'Android logout resets registration, email-login and recovery modes');
+
 assert.ok(/supabase\.auth\.signInWithPassword\(\{\s*email: normalizedEmail,\s*password\s*\}\)/.test(app) && app.includes("supabase.functions.invoke('phone-password-login'"), 'Android preserves both email/password and phone/password login');
-assert.ok(app.includes("redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'") && app.includes("Linking.addEventListener('url'") && app.includes('Linking.getInitialURL()') && app.includes("supabase.auth.exchangeCodeForSession(code)"), 'Android password recovery handles both cold-start and warm deep links');
+
 
 
 assert.ok(app.includes("supabase.auth.signOut({ scope: 'local' })") && app.includes("supabase.auth.getSession()"), 'Logout removes and verifies the persisted local Supabase session');
