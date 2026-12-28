@@ -10,7 +10,7 @@ function addRouterHeaders(source, mode) {
   return headers;
 }
 
-async function proxyApi(request, incoming, upstreamPath) {
+async function proxyApi(request, incoming, upstreamPath, publicPrefix) {
   const target = API_UPSTREAM + upstreamPath + incoming.search;
   const headers = new Headers(request.headers);
   for (const name of HOP_HEADERS) headers.delete(name);
@@ -31,7 +31,7 @@ async function proxyApi(request, incoming, upstreamPath) {
         if (parsed.hostname === "ladygo-api.nasral08-16.workers.dev") {
           responseHeaders.set(
             "location",
-            incoming.origin + "/api" + parsed.pathname + parsed.search + parsed.hash
+            incoming.origin + publicPrefix + parsed.pathname + parsed.search + parsed.hash
           );
         }
       } catch {}
@@ -127,7 +127,7 @@ export default {
     if (isApiHostname || hasApiPrefix || isDirectApiPath) {
       let upstreamPath = incoming.pathname;
       if (hasApiPrefix) upstreamPath = incoming.pathname.slice(4) || "/";
-      return proxyApi(request, incoming, upstreamPath);
+      return proxyApi(request, incoming, upstreamPath, hasApiPrefix ? "/api" : "");
     }
 
     return proxyPages(request, incoming);
