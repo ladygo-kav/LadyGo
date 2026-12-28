@@ -8,6 +8,7 @@ function loadMapsApi() {
   if (window.ymaps) return Promise.resolve(window.ymaps);
   if (apiPromise) return apiPromise;
   const key = process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY;
+  const suggestKey = process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY;
   if (!key) return Promise.reject(new Error('Не настроен ключ JavaScript API Яндекс Карт.'));
   apiPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
@@ -219,15 +220,54 @@ function coordinateQuery(query) {
 async function geocode(query, options = {}) {
   const normalizedQuery = coordinateQuery(query);
   if (!normalizedQuery) return [];
+  const pageSize = Math.min(10, Math.max(1, Number(options.resultPageSize || 10)));
   const params = {
     geocode: normalizedQuery,
     lang: 'ru_RU',
-    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 10)))
+    results: pageSize
   };
   if (options.kind) params.kind = options.kind;
   if (options.skip) params.skip = options.skip;
-  const payload = await requestYandexProxy('/geocode', params);
-  return parseGeocoderV1(payload);
+
+  let proxyError = null;
+  try {
+    const payload = await requestYandexProxy('/geocode', params);
+    const matches = parseGeocoderV1(payload);
+    if (matches.length) return matches;
+  } catch (error) {
+    proxyError = error;
+    console.warn('LadyGo Yandex server geocoder unavailable; trying official browser API:', error?.message || error);
+  }
+
+  // Keep the browser path functional if the server-side Geocoder key has not
+  // yet been provisioned. The site still uses only Yandex Maps services.
+  try {
+    const maps = await loadMapsApi();
+    const jsOptions = {
+      results: pageSize,
+      searchCoordOrder: 'latlong',
+      ...(options.kind ? { kind: options.kind } : {}),
+      ...(Array.isArray(options.boundedBy) ? { boundedBy: options.boundedBy } : {}),
+      ...(typeof options.strictBounds === 'boolean' ? { strictBounds: options.strictBounds } : {})
+    };
+    const response = await maps.geocode(query, jsOptions);
+    const rows = response?.geoObjects;
+    const matches = [];
+    for (let index = 0; index < Number(rows?.getLength?.() || 0); index += 1) {
+      const match = normalize(rows.get(index));
+      if (match) matches.push(match);
+    }
+    if (matches.length) return matches;
+
+    const controlMatches = await searchWithYandexControl(maps, query, options);
+    if (controlMatches.length) return controlMatches;
+  } catch (error) {
+    console.warn('LadyGo Yandex browser geocoder failed:', error?.message || error);
+    if (!proxyError) proxyError = error;
+  }
+
+  if (proxyError) throw proxyError;
+  return [];
 }
 
 export async function suggest(query, options = {}) {
@@ -241,18 +281,31 @@ export async function suggest(query, options = {}) {
     print_address: 1,
     attrs: 'uri'
   };
-  const payload = await requestYandexProxy('/suggest', params);
-  const rows = Array.isArray(payload?.results) ? payload.results : [];
-  return rows.map(row => {
-    const title = String(row?.title?.text || row?.title || '').trim();
-    const subtitle = String(row?.address?.formatted_address || row?.subtitle?.text || '').trim();
-    return {
-      title,
-      subtitle,
-      searchText: title,
-      uri: row?.uri || null
-    };
-  }).filter(item => item.title);
+  try {
+    const payload = await requestYandexProxy('/suggest', params);
+    const rows = Array.isArray(payload?.results) ? payload.results : [];
+    const items = rows.map(row => {
+      const title = String(row?.title?.text || row?.title || '').trim();
+      const subtitle = String(row?.address?.formatted_address || row?.subtitle?.text || '').trim();
+      return { title, subtitle, searchText: title, uri: row?.uri || null };
+    }).filter(item => item.title);
+    if (items.length) return items;
+  } catch (error) {
+    console.warn('LadyGo Yandex server suggestions unavailable; trying official browser API:', error?.message || error);
+  }
+
+  const maps = await loadMapsApi();
+  if (typeof maps.suggest !== 'function') return [];
+  const rows = await maps.suggest(text, {
+    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 10))),
+    ...(Array.isArray(options.boundedBy) ? { boundedBy: options.boundedBy } : {})
+  });
+  return (Array.isArray(rows) ? rows : []).map(row => ({
+    title: String(row?.value || row?.displayName || '').trim(),
+    subtitle: String(row?.displayName || '').trim(),
+    searchText: String(row?.value || row?.displayName || '').trim(),
+    uri: row?.uri || null
+  })).filter(item => item.title);
 }
 
 export async function searchText(query, options = {}) {
@@ -290,12 +343,31 @@ export async function searchPoint(point, options = {}) {
 export async function resolveURI(uri, options = {}) {
   const value = String(uri || '').trim();
   if (!value) return [];
-  const payload = await requestYandexProxy('/geocode', {
-    uri: value,
-    lang: 'ru_RU',
-    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 1)))
-  });
-  return parseGeocoderV1(payload);
+  try {
+    const payload = await requestYandexProxy('/geocode', {
+      uri: value,
+      lang: 'ru_RU',
+      results: Math.min(10, Math.max(1, Number(options.resultPageSize || 1)))
+    });
+    const matches = parseGeocoderV1(payload);
+    if (matches.length) return matches;
+  } catch (error) {
+    console.warn('LadyGo Yandex server URI lookup unavailable; trying browser API:', error?.message || error);
+  }
+  try {
+    const maps = await loadMapsApi();
+    const response = await maps.geocode(value, { results: Math.min(10, Math.max(1, Number(options.resultPageSize || 1))), searchCoordOrder: 'latlong' });
+    const rows = response?.geoObjects;
+    const matches = [];
+    for (let index = 0; index < Number(rows?.getLength?.() || 0); index += 1) {
+      const item = normalize(rows.get(index));
+      if (item) matches.push(item);
+    }
+    return matches;
+  } catch (error) {
+    console.warn('LadyGo Yandex browser URI lookup failed:', error?.message || error);
+    return [];
+  }
 }
 
 
