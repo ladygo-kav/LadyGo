@@ -9,7 +9,7 @@ const YANDEX_SUGGEST_URL = "https://suggest-maps.yandex.ru/v1/suggest";
 const APP_STATIC_PREFIX = "/app-static/";
 const APP_STATIC_UPSTREAM = "https://raw.githubusercontent.com/ladygo-kav/LadyGo/main/";
 
-async function proxyAppStatic(request, incoming, ctx) {
+async function proxyAppStatic(request, incoming) {
   if (!["GET", "HEAD"].includes(request.method)) {
     return new Response("Method not allowed", { status: 405, headers: { "cache-control": "no-store" } });
   }
@@ -184,7 +184,13 @@ export default {
 };
 
 async function handle(request, env) {
-  const incoming = new URL(request.url);
+  const originalUrl = new URL(request.url);
+  const incoming = new URL(originalUrl.href);
+  // Serve the full API through the same LadyGo hostname on a dedicated
+  // /api/* route. This removes a separate api.* DNS lookup and browser CORS.
+  if (incoming.pathname.startsWith("/api/")) {
+    incoming.pathname = incoming.pathname.slice(4);
+  }
   const origin = request.headers.get("origin");
   const corsHeaders = cors(origin);
 
@@ -198,7 +204,7 @@ async function handle(request, env) {
   if (incoming.pathname === "/healthz") {
     return new Response("ok", { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
   }
-  if (incoming.pathname.startsWith(APP_STATIC_PREFIX)) return proxyAppStatic(request, incoming, ctx);
+  if (incoming.pathname.startsWith(APP_STATIC_PREFIX)) return proxyAppStatic(request, incoming);
   if (incoming.pathname === "/yandex/geocode") return proxyYandex(request, incoming, env, corsHeaders, "geocode");
   if (incoming.pathname === "/yandex/suggest") return proxyYandex(request, incoming, env, corsHeaders, "suggest");
   if (incoming.pathname === PREFIX || incoming.pathname === PREFIX + "/") return new Response("LadyGo API gateway");
