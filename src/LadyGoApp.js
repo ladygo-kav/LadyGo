@@ -494,16 +494,22 @@ async function reverseGeocodeAddress(point) {
   try {
     // Prefer a real street/house result. A locality-only result is not an
     // address and must never replace the pickup field with only a city.
-    const results = await withLocationTimeout(
-      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 8 }),
-      'Yandex reverse geocoding timed out',
-      10000
-    );
-    const rows = Array.isArray(results) ? results : [];
-    const detailPattern = /(?:ул\.?|улица|проспект|пр-т|пер\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\.?|корпус|корп\.?|строение|стр\.?)/i;
+    // Ask Yandex MapKit for house and street matches independently. A
+    // non-empty locality-only result must not prevent a more precise street
+    // result from being requested and selected.
+    const lookups = await Promise.allSettled(['house', 'street'].map(kind =>
+      withLocationTimeout(
+        yandexSearchPoint({ latitude, longitude }, { kind, resultPageSize: 8 }),
+        'Yandex ' + kind + ' reverse geocoding timed out',
+        8000
+      )
+    ));
+    const rows = lookups.flatMap(result => result.status === 'fulfilled' && Array.isArray(result.value)
+      ? result.value : []);
+    const detailPattern = /(?:ул\\.?|улица|проспект|пр-т|пер\\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\\.?|корпус|корп\\.?|строение|стр\\.?)/i;
     const detailed = rows.find(result => {
       const value = String(result?.formattedAddress || result?.name || '').trim();
-      return detailPattern.test(value) || /(?:^|[,\s])\d+[а-яёa-z]?(?:\/\d+)?(?:$|[,\s])/iu.test(value);
+      return detailPattern.test(value) || /(?:^|[,\\s])\\d+[а-яёa-z]?(?:\\/\\d+)?(?:$|[,\\s])/iu.test(value);
     });
     if (detailed) {
       const address = formatStreetFirstAddress(detailed);
@@ -3648,17 +3654,42 @@ export default function LadyGoApp() {
       }
 
       let pos = null;
+      let highAccuracyError = null;
       try {
         pos = await withLocationTimeout(
           Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: true }),
-          'GPS position timeout',
+          'GPS high-accuracy position timeout',
           12000
         );
       } catch (gpsError) {
-        console.warn('LadyGo high-accuracy GPS timed out; checking recent location:', gpsError?.message || gpsError);
-        const cached = await Location.getLastKnownPositionAsync({ maxAge: 60000, requiredAccuracy: 150 });
-        if (cached && Date.now() - Number(cached.timestamp || 0) <= 60000) pos = cached;
-        else throw gpsError;
+        highAccuracyError = gpsError;
+        console.warn('LadyGo high-accuracy GPS timed out; trying balanced accuracy:', gpsError?.message || gpsError);
+      }
+      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
+        try {
+          pos = await withLocationTimeout(
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: true }),
+            'GPS balanced position timeout',
+            8000
+          );
+        } catch (balancedError) {
+          console.warn('LadyGo balanced GPS timed out; checking recent location:', balancedError?.message || balancedError);
+        }
+      }
+      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
+        try {
+          const cached = await Location.getLastKnownPositionAsync({ maxAge: 180000, requiredAccuracy: 1000 });
+          const age = Date.now() - Number(cached?.timestamp || 0);
+          const accuracy = Number(cached?.coords?.accuracy);
+          if (cached?.coords && age >= 0 && age <= 180000
+            && Number.isFinite(cached.coords.latitude) && Number.isFinite(cached.coords.longitude)
+            && (!Number.isFinite(accuracy) || accuracy <= 1000)) pos = cached;
+        } catch (cachedError) {
+          console.warn('LadyGo cached GPS unavailable:', cachedError?.message || cachedError);
+        }
+      }
+      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
+        throw highAccuracyError || new Error('GPS did not return valid coordinates');
       }
       if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
         throw new Error('GPS returned invalid coordinates');
