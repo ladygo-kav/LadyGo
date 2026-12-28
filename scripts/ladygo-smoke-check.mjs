@@ -117,7 +117,7 @@ assert.ok(app.includes('const passengerHistoryRows = useMemo') && app.includes('
 
 assert.ok(app.includes("(profile?.role === 'driver'\n        ? [") && app.includes("['history','clock','История'") && app.includes("['orders','car','Поездка'") && app.includes('passengerHasActiveTrip'), 'Role navigation hides booking while a passenger trip is active');
 assert.ok(app.includes('const explicitCity = cityAtEnd ? lastPart : cityAtStart ? firstPart :') && app.includes('const looksLikeStreet = value =>'), 'Address search detects city before or after street and avoids mistaking house numbers for cities');
-assert.ok(app.includes('const variants = explicitCity') && app.includes("addressPart + ', ' + explicitCity") && app.includes('if (found.size < 10)') && app.includes('yandexSearchText(searchText, searchOptions)'), 'Address search tries explicit city/street variants and always retains direct Geocoder fallback');
+assert.ok(app.includes('const variants = []') && app.includes('contextLocality') && app.includes('canonicalStreetAddress') && app.includes('yandexSearchText(searchText, searchOptions)') && app.includes('Address-to-coordinate geocoding is the primary path'), 'Address search resolves locality context and runs direct Yandex Geocoder before optional suggestions');
 assert.ok(app.includes("const addressLabel = [primary, secondaryWithoutPrimary].filter(Boolean).join(', ')") && app.includes("includeDetail: false"), 'Selected pickup and destination fields keep street first, append locality, and do not append saved-place labels');
 assert.ok(!app.includes("{item.detail || 'Кисловодск'}"), 'Address suggestions do not inject a hardcoded city when locality is missing');
 
