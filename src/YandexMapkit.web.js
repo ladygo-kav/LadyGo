@@ -102,9 +102,12 @@ async function searchWithYandexControl(maps, query, options = {}) {
     ...(Array.isArray(options.boundedBy) ? { boundedBy: options.boundedBy } : {})
   };
   const control = new SearchControl({ options: controlOptions });
+  // SearchControl expects a string request; coordinates are serialized in
+  // the JS API's documented latitude-longitude order.
+  const controlQuery = Array.isArray(query) ? query.map(Number).join(', ') : String(query);
   // SearchControl is Yandex's own programmatic map-search provider. It is
   // used when the standalone Geocoder call returns no objects or is denied.
-  await control.search(query, {
+  await control.search(controlQuery, {
     results: pageSize,
     searchCoordOrder: 'latlong',
     ...(options.kind ? { kind: options.kind } : {}),
