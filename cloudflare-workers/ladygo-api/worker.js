@@ -20,7 +20,7 @@ async function proxyAppStatic(request, incoming, ctx) {
   } catch {
     return new Response("Invalid asset path", { status: 400, headers: { "cache-control": "no-store" } });
   }
-  if (!assetPath.startsWith("_expo/static/")
+  if (!(assetPath.startsWith("_expo/static/") || assetPath.startsWith("assets/assets/"))
     || assetPath.split("/").some(part => !part || part === "." || part === "..")
     || !/^[A-Za-z0-9._/-]+$/.test(assetPath)) {
     return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
@@ -68,7 +68,9 @@ async function proxyAppStatic(request, incoming, ctx) {
     woff: "font/woff",
     woff2: "font/woff2",
     ttf: "font/ttf",
-    otf: "font/otf"
+    otf: "font/otf",
+    wav: "audio/wav",
+    mp3: "audio/mpeg"
   };
   const headers = new Headers(upstream.headers);
   headers.set("content-type", contentTypes[extension] || headers.get("content-type") || "application/octet-stream");
