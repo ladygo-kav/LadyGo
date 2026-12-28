@@ -107,16 +107,30 @@ const fetchWithTimeout = async (input, init = {}) => {
       const response = await fetch(requestInput, { ...init, signal: controller.signal });
       const authRouteFallback = (safePasswordLogin || safePhonePasswordLogin || safeSignUp)
         && (response.status === 403 || response.status === 404);
-      // Pages can return an HTML 404 when the Worker route is unavailable.
-      // Retry this routing failure via workers.dev / Pages before failing the API call.
-      const gatewayHtmlNotFound = response.status === 404
-        && String(response.headers.get('content-type') || '').toLowerCase().includes('text/html');
+      // Auth endpoints must return JSON. A proxy/CDN error page (including
+      // HTTP 200 HTML) is a routing failure, not an Auth response. Try the
+      // remaining official gateways instead of letting supabase-js parse HTML
+      // as JSON and report "Unexpected token <".
+      const isAuthExchange = safePasswordLogin || safePhonePasswordLogin || safeSignUp;
+      const responseContentType = String(response.headers.get('content-type') || '').toLowerCase();
+      const gatewayHtmlResponse = isAuthExchange && responseContentType.includes('text/html');
+      const authRouteFallback = isAuthExchange && (response.status === 403 || response.status === 404);
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      if ((gatewayHtmlNotFound || (retryable && (authRouteFallback || retryableTransientResponse))) && attempt < targets.length - 1) {
+      const shouldFailOver = gatewayHtmlResponse || (retryable && (authRouteFallback || retryableTransientResponse));
+      if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
         continue;
+      }
+      if (gatewayHtmlResponse) {
+        try { await response.body?.cancel?.(); } catch (_) {}
+        return new Response(JSON.stringify({
+          message: 'Сервер авторизации вернул HTML вместо JSON. Все резервные маршруты подключения недоступны.'
+        }), {
+          status: 502,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' }
+        });
       }
       return response;
     } catch (error) {
