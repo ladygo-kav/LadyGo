@@ -1052,6 +1052,9 @@ export default function LadyGoApp() {
   const [password, setPassword] = useState('');
   const [register, setRegister] = useState(false);
   const [loginWithEmail, setLoginWithEmail] = useState(false);
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalExpanded, setLegalExpanded] = useState(false);
   const [authFinalizing, setAuthFinalizing] = useState(false);
@@ -1565,6 +1568,7 @@ export default function LadyGoApp() {
     let listener = null;
     try {
       const authListener = supabase?.auth.onAuthStateChange((event, next) => {
+        if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
         const eventSequence = ++authEventSequenceRef.current;
         profileLoadSequenceRef.current += 1;
         const nextUserId = next?.user?.id || null;
@@ -3248,6 +3252,59 @@ export default function LadyGoApp() {
     }
   };
 
+  const requestPasswordReset = async () => {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+      Alert.alert('Проверь email', 'Переключись на вход по email и введи адрес, указанный при регистрации.');
+      return;
+    }
+    if (!supabase) {
+      Alert.alert('Сервис недоступен', 'Не удалось подключиться к авторизации. Повтори попытку позже.');
+      return;
+    }
+    setBusy(true);
+    try {
+      // Let Supabase use the configured Site URL. The callback returns to
+      // LadyGo's web app, where PASSWORD_RECOVERY opens the new-password form.
+      const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail);
+      if (error) throw error;
+      Alert.alert('Проверь почту', 'Если аккаунт с таким email существует, мы отправили ссылку для смены пароля.');
+    } catch (error) {
+      Alert.alert('Не удалось отправить ссылку', translateError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRecoveredPassword = async () => {
+    if (newPassword.length < 8) {
+      Alert.alert('Слишком короткий пароль', 'Новый пароль должен содержать не менее 8 символов.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      Alert.alert('Пароли не совпадают', 'Повтори новый пароль в обоих полях.');
+      return;
+    }
+    if (!supabase) {
+      Alert.alert('Сервис недоступен', 'Не удалось подключиться к авторизации. Повтори попытку позже.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setPasswordRecoveryMode(false);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPassword('');
+      Alert.alert('Пароль изменён', 'Новый пароль сохранён. Теперь можно войти в LadyGo с ним.');
+    } catch (error) {
+      Alert.alert('Не удалось изменить пароль', translateError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const locate = async ({ silent = false } = {}) => {
     const requestId = ++pickupGeocodeRequest.current;
     try {
@@ -3636,6 +3693,9 @@ export default function LadyGoApp() {
     setTab('ride');
     setRegister(false);
     setLoginWithEmail(false);
+    setPasswordRecoveryMode(false);
+    setNewPassword('');
+    setConfirmNewPassword('');
     setPhoneDigitsInput('');
     setEmail('');
     setPassword('');
@@ -3912,6 +3972,55 @@ export default function LadyGoApp() {
       <Text style={st.muted}>Подготавливаем ваш профиль…</Text>
     </>}
   </SafeAreaView>;
+  if (passwordRecoveryMode) return <SafeAreaView style={st.auth}>
+    <StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/>
+    <KeyboardAvoidingView style={st.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={st.authScroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <View style={st.authLogo}>
+          <View style={st.authBrandMark}><Text style={st.authBrandMarkText}>L</Text></View>
+          <Text style={st.logo}>LadyGo</Text>
+          <Text style={st.tagline}>Поездки с заботой</Text>
+        </View>
+        <View style={st.authCard}>
+          <Text style={st.heading}>Новый пароль</Text>
+          <Text style={{color:P.muted,fontSize:12,lineHeight:18}}>Придумай пароль не короче 8 символов и повтори его для подтверждения.</Text>
+          <TextInput
+            style={st.authInput}
+            value={newPassword}
+            onChangeText={setNewPassword}
+            placeholder="Новый пароль"
+            placeholderTextColor="#9AA19B"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="newPassword"
+            autoComplete="new-password"
+            maxLength={128}
+          />
+          <TextInput
+            style={st.authInput}
+            value={confirmNewPassword}
+            onChangeText={setConfirmNewPassword}
+            placeholder="Повтори новый пароль"
+            placeholderTextColor="#9AA19B"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            textContentType="newPassword"
+            autoComplete="new-password"
+            maxLength={128}
+          />
+          <TouchableOpacity style={[st.primaryBtn,busy&&st.disabled]} onPress={saveRecoveredPassword} disabled={busy}>
+            {busy ? <ActivityIndicator color="#fff"/> : <Text style={st.primaryText}>Сохранить новый пароль</Text>}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => {setPasswordRecoveryMode(false);setNewPassword('');setConfirmNewPassword('');}}>
+            <Text style={st.switchText}>Вернуться ко входу</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  </SafeAreaView>;
+
   if (!session) return <SafeAreaView style={st.auth}><StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/>
     <KeyboardAvoidingView style={st.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={st.authScroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -3995,6 +4104,9 @@ export default function LadyGoApp() {
         accessibilityLabel={register ? 'Пароль для нового аккаунта' : 'Пароль аккаунта'}
         returnKeyType="done"
       />
+      {!register && loginWithEmail && <TouchableOpacity onPress={requestPasswordReset} disabled={busy} style={{alignSelf:'flex-start',paddingVertical:4}}>
+        <Text style={{color:P.green,fontSize:12,fontWeight:'800'}}>Забыли пароль?</Text>
+      </TouchableOpacity>}
       <TouchableOpacity onPress={() => setLegalAccepted(value => !value)} activeOpacity={0.8} accessibilityRole="checkbox" accessibilityState={{ checked: legalAccepted }} style={{flexDirection:'row',alignItems:'flex-start',gap:10,paddingVertical:10}}>
         <View style={{width:22,height:22,borderRadius:6,borderWidth:1.5,borderColor:legalAccepted?P.green:'#AAB5AC',backgroundColor:legalAccepted?P.green:'#FFFFFF',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#FFFFFF',fontSize:15,fontWeight:'900'}}>{legalAccepted?'✓':''}</Text></View>
         <Text style={{flex:1,color:P.ink,fontSize:12,lineHeight:18}}>Я принимаю условия поездки и политику конфиденциальности LadyGo.</Text>
@@ -4078,7 +4190,7 @@ export default function LadyGoApp() {
       ? <DriverOfferAudio key={incomingOffer.offer_id} />
       : null}
     <StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/>
-    <View style={[st.topbar, (profile?.role === 'driver' || profile?.role === 'admin' || profile?.is_super_admin) && st.topbarWithMode, tab === 'ride' && st.topbarOverlay]}><View style={st.brandBlock}><View style={st.topLogo}><Text style={st.topLogoText}>L</Text></View><View><Text style={st.logoSmall}>LadyGo</Text>{Platform.OS === 'web' ? <TouchableOpacity accessibilityRole="link" accessibilityLabel="Скачать приложение LadyGo для Android" onPress={() => window.location.assign('https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk')} style={{alignSelf:'flex-start',marginTop:2,paddingHorizontal:8,paddingVertical:4,borderRadius:9,backgroundColor:'#E8F4EB'}}><Text style={{color:P.green,fontSize:10,fontWeight:'900'}}>Скачать приложение ↓</Text></TouchableOpacity> : <Text style={st.topSub}>Поездки с заботой</Text>}</View></View>
+    <View style={[st.topbar, (profile?.role === 'driver' || profile?.role === 'admin' || profile?.is_super_admin) && st.topbarWithMode, tab === 'ride' && st.topbarOverlay]}><View style={st.brandBlock}><View style={st.topLogo}><Text style={st.topLogoText}>L</Text></View><View><Text style={st.logoSmall}>LadyGo</Text>{Platform.OS === 'web' ? <TouchableOpacity accessibilityRole="link" accessibilityLabel="Скачать приложение LadyGo для Android" onPress={() => window.location.assign('https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download')} style={{alignSelf:'flex-start',marginTop:2,paddingHorizontal:8,paddingVertical:4,borderRadius:9,backgroundColor:'#E8F4EB'}}><Text style={{color:P.green,fontSize:10,fontWeight:'900'}}>Скачать приложение ↓</Text></TouchableOpacity> : <Text style={st.topSub}>Поездки с заботой</Text>}</View></View>
       {profile?.role === 'driver' && <View style={st.modeSwitch}>
         <TouchableOpacity onPress={() => setTab('ride')} style={[st.modeOption, tab !== 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="pin" size={16} color={tab !== 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab !== 'driver' && st.modeTextActive]}>Пассажир</Text></View></TouchableOpacity>
         <TouchableOpacity onPress={() => { setTab('driver'); loadDriverOrders(); }} style={[st.modeOption, tab === 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="car" size={17} color={tab === 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab === 'driver' && st.modeTextActive]}>Водитель</Text></View></TouchableOpacity>
