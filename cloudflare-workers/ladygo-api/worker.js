@@ -188,7 +188,7 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     return handle(request, env, ctx);
   }
 };
