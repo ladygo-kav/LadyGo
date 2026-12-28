@@ -358,7 +358,8 @@ const translateError = error => {
   if (/only verified drivers can change availability/.test(message)) return 'Профиль водителя ещё не подтверждён администратором. После одобрения можно будет выйти на линию.';
   if (/valid gps coordinates are required/.test(message)) return 'Не удалось получить точные координаты. Проверь разрешение на геолокацию и попробуй снова.';
   if (/otp_disabled|signups not allowed for otp|phone provider.*disabled|sms provider.*disabled/.test(message)) return 'Восстановление по SMS пока не включено на сервере LadyGo. Это не ошибка прав администратора. Используй восстановление по email или дождись включения SMS-провайдера.';
-  if (/permission denied|not allowed|unauthorized|forbidden|jwt|недостаточно прав|admin access required|только главный администратор/.test(message)) return 'Сервер отклонил действие: у этого аккаунта недостаточно прав. Проверь, что выполнен вход в главный аккаунт 79911116922.';
+  if (/admin access required|только главный администратор/.test(message)) return 'Это действие доступно только главному администратору LadyGo.';
+  if (/permission denied|not allowed|unauthorized|forbidden|jwt|недостаточно прав/.test(message)) return 'Сервер отклонил запрос по правам доступа. Это не означает, что аккаунт неверный. Повтори вход; если ошибка повторится, сообщи в поддержку LadyGo.';
   if (/function .* not found|could not find the function|schema cache/.test(message)) return 'Функция временно недоступна. Обнови приложение или попробуй позже.';
   if (/row-level security|violates row-level security/.test(message)) return 'Действие не разрешено для этого аккаунта.';
   if (/поездка уже завершена|заказ не найден|нет прав на отмену|отменить поездку может только пассажир|недопустимое изменение заказа/.test(message)) return raw;
