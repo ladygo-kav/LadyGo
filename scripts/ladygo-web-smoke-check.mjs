@@ -66,7 +66,7 @@ assert.ok(app.includes("event: 'INSERT', schema: 'public', table: 'notifications
 assert.ok(supabase.includes('detectSessionInUrl: Platform.OS === \'web\''));
 assert.ok(supabase.includes("storage: Platform.OS === 'web' ? undefined : AsyncStorage"));
 assert.ok(webRoot.includes("register('/sw.js')"));
-assert.ok(read('public/sw.js').includes("['script','style','image','font'].includes(request.destination)"), 'App assets are cached without caching authenticated API data');
+assert.ok(read('public/sw.js').includes("['script', 'style', 'image', 'font'].includes(request.destination)"), 'App assets are cached without caching authenticated API data');
 assert.ok(index.includes('manifest.webmanifest'));
 assert.ok(oldDownload.includes('Скачать APK'), 'Original Android download page is preserved at /download.html');
 assert.ok(!webRoot.includes('LadyGoDownloadBanner') && !webRoot.includes('ladygo-download-cta'), 'The old full-width download strip is removed from the browser app');
