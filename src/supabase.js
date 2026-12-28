@@ -6,13 +6,13 @@ import { AppState, Platform } from 'react-native';
 
 // Use the independently deployed Worker first. Keep Pages and the Supabase
 // project hostname as bounded fallbacks for networks that filter one hostname.
-const DEFAULT_SUPABASE_URL = 'https://api.ladygo-kav.ru/supabase';
+const DEFAULT_SUPABASE_URL = 'https://ladygo-kav.ru/api/supabase';
 export const SUPABASE_URL = (
   process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
 ).replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z';
 const SUPABASE_BACKUP_BASE_URLS = [
-  'https://api.ladygo-kav.ru/supabase',
+  'https://ladygo-kav.ru/api/supabase',
   'https://ladygo-api.nasral08-16.workers.dev/supabase',
   'https://ladygo.pages.dev/supabase',
   'https://itlzvcklnxznrtaqjttc.supabase.co'
