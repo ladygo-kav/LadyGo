@@ -322,7 +322,7 @@ assert.ok(app.includes("supabase.rpc('ladygo_admin_update_support_ticket'") && a
 
 assert.ok(app.includes('scheduleEnabled') && app.includes('parseLadyGoSchedule') && app.includes('scheduled_at: scheduledAt'), 'Passengers can schedule city and intercity rides');
 assert.ok(app.includes('keyboardType="number-pad"') && app.includes('formatLadyGoDateInput(value)') && app.includes('formatLadyGoTimeInput(value)') && app.includes('placeholder="ДД.ММ.ГГГГ"') && app.includes('placeholder="ЧЧ:ММ"') && app.includes('Например, 25.12.2026') && app.includes('Например, 14:30'), 'Preorder date and time use numeric-only entry with automatic separators and visible gray examples');
-assert.ok(app.includes('ref={scheduleScrollRef}') && app.includes('automaticallyAdjustKeyboardInsets') && app.includes('scrollToEnd({animated:true})'), 'Preorder inputs stay visible while the keyboard is open');
+assert.ok(app.includes('scheduleDate') && app.includes('scheduleTime') && app.includes('keyboardType="number-pad"') && !app.includes('onFocus={()=>requestAnimationFrame(()=>scheduleScrollRef.current?.scrollToEnd({animated:true}))'), 'Preorder date/time fields remain focusable without forcing the page to scroll away from the inputs');
 
 
 
