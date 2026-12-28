@@ -117,48 +117,66 @@ async function searchWithYandexControl(maps, query, options = {}) {
   return rows.map(normalize).filter(Boolean);
 }
 
-async function geocode(query, options = {}) {
-  const maps = await loadMapsApi();
-  const geocodeOptions = {
-    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))),
-    // Yandex JS API uses [latitude, longitude] by default. Keep the order
-    // explicit so reverse lookup matches map/GPS coordinate objects.
-    searchCoordOrder: options.searchCoordOrder || 'latlong'
+function normalizeGeocoderFeature(feature) {
+  const item = feature?.GeoObject;
+  const position = String(item?.Point?.pos || '').trim().split(/\s+/).map(Number);
+  if (position.length < 2 || !position.every(Number.isFinite)) return null;
+  const [longitude, latitude] = position;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  const meta = item?.metaDataProperty?.GeocoderMetaData || {};
+  const address = meta.Address || {};
+  const name = String(item?.name || address.formatted || meta.text || '').trim();
+  const description = String(item?.description || '').trim();
+  return {
+    latitude, longitude, point: { latitude, longitude },
+    name, title: name, subtitle: description,
+    formattedAddress: String(address.formatted || meta.text || [name, description].filter(Boolean).join(', ')).trim()
   };
-  if (options.kind) geocodeOptions.kind = options.kind;
-  // Location is a ranking hint, never a hard geographic fence. Typed addresses
-  // must remain searchable even when a traveller is outside the service region.
-  if (Array.isArray(options.boundedBy)) geocodeOptions.boundedBy = options.boundedBy;
-  if (typeof options.strictBounds === 'boolean') geocodeOptions.strictBounds = options.strictBounds;
+}
 
-  let direct = [];
-  let geocoderError = null;
-  try {
-    const response = await maps.geocode(query, geocodeOptions);
-    const objects = response?.geoObjects;
-    for (let i = 0; i < Number(objects?.getLength?.() || 0); i += 1) {
-      const item = normalize(objects.get(i));
-      if (item) direct.push(item);
-    }
-    if (direct.length) return direct;
-  } catch (error) {
-    geocoderError = error;
-    console.warn('LadyGo Yandex Geocoder request failed; trying Yandex map search:', error?.message || error);
+async function geocode(query, options = {}) {
+  const key = process.env.EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY;
+  if (!key) {
+    throw new Error('Не настроен отдельный ключ API Геокодера Яндекса. Добавьте EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY в GitHub Actions Secrets.');
   }
+  const params = new URLSearchParams({
+    apikey: key,
+    lang: 'ru_RU',
+    format: 'json',
+    results: String(Math.min(20, Math.max(1, Number(options.resultPageSize || 10))))
+  });
+  if (typeof query === 'string' && /^(?:ymapsbm1:|https?:\/\/)/i.test(query)) {
+    params.set('uri', query);
+  } else if (Array.isArray(query)) {
+    params.set('geocode', query.map(Number).join(','));
+    params.set('sco', options.searchCoordOrder || 'latlong');
+  } else {
+    params.set('geocode', String(query || '').trim());
+  }
+  if (options.kind) params.set('kind', options.kind);
 
-  // An empty Geocoder response must not be treated as proof that an address
-  // does not exist. Retry through the documented Yandex SearchControl provider.
-  if (!(typeof query === 'string' && /^(?:ymapsbm1:|https?:\/\/)/i.test(query))) {
+  const response = await fetch('https://geocode-maps.yandex.ru/v1/?' + params.toString(), {
+    method: 'GET',
+    mode: 'cors',
+    credentials: 'omit',
+    headers: { Accept: 'application/json' }
+  });
+  if (!response.ok) {
+    let detail = '';
     try {
-      const searched = await searchWithYandexControl(maps, query, options);
-      if (searched.length) return searched;
-    } catch (error) {
-      console.warn('LadyGo Yandex SearchControl lookup failed:', error?.message || error);
-      if (!geocoderError) geocoderError = error;
-    }
+      const body = await response.json();
+      detail = String(body?.message || body?.error || '');
+    } catch (_) {}
+    if (response.status === 403) throw new Error('Яндекс Геокодер вернул 403: проверьте отдельный ключ API Геокодера и разрешённый домен ladygo-kav.ru.');
+    if (response.status === 429) throw new Error('Яндекс Геокодер ограничил частоту запросов. Повторите поиск через несколько секунд.');
+    throw new Error('Яндекс Геокодер: HTTP ' + response.status + (detail ? ' — ' + detail : ''));
   }
-  if (geocoderError) throw geocoderError;
-  return direct;
+  const payload = await response.json();
+  if (payload?.message || payload?.error) {
+    throw new Error(String(payload.message || payload.error));
+  }
+  const features = payload?.response?.GeoObjectCollection?.featureMember;
+  return (Array.isArray(features) ? features : []).map(normalizeGeocoderFeature).filter(Boolean);
 }
 
 export async function suggest(query, options = {}) {
