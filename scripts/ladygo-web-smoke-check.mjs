@@ -18,8 +18,8 @@ const signOutMatch = app.match(/const signOut = async \(\) => \{([\s\S]*?)\n  \}
 assert.ok(signOutMatch, 'Account sign-out handler exists');
 assert.ok(signOutMatch[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Sign-out ends only the current Supabase session');
 assert.ok(!signOutMatch[1].includes('setAuthMode'), 'Sign-out does not call an undefined auth-mode setter');
-assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && !app.includes('setPasswordRecoveryMode'), 'Sign-out resets the remaining auth form modes and no recovery state exists');
-assert.ok(!app.includes('resetPasswordForEmail') && !app.includes('Забыли пароль?') && !app.includes('reset-password'), 'The shared web and native UI has no password-reset entry point or recovery flow');
+assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && signOutMatch[1].includes('setPasswordRecoveryMode(false)') && signOutMatch[1].includes('setNewPassword(\'\')'), 'Sign-out resets auth and password recovery state');
+assert.ok(app.includes('resetPasswordForEmail') && app.includes('PASSWORD_RECOVERY') && app.includes('updateUser({ password: newPassword })') && app.includes('Забыли пароль?'), 'Email password recovery sends a reset link and accepts a new password');
 assert.ok(signOutMatch[1].includes('setProfile(null)') && signOutMatch[1].includes('setSession(null)'), 'Sign-out clears the active local identity');
 
 
@@ -69,7 +69,7 @@ assert.ok(read('public/sw.js').includes("['script','style','image','font'].inclu
 assert.ok(index.includes('manifest.webmanifest'));
 assert.ok(oldDownload.includes('Скачать APK'), 'Original Android download page is preserved at /download.html');
 assert.ok(!webRoot.includes('LadyGoDownloadBanner') && !webRoot.includes('ladygo-download-cta'), 'The old full-width download strip is removed from the browser app');
-assert.ok(app.includes('Скачать приложение') && app.includes('Скачать приложение ↓') && app.includes('https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk'), 'The compact direct APK download action is placed beside the LadyGo brand in the app header');
+assert.ok(app.includes('Скачать приложение') && app.includes('Скачать приложение ↓') && app.includes('https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download'), 'The compact direct APK download action uses the LadyGo download Worker');
 assert.ok(app.includes('expandedMapHeight') && app.includes('0.60'), 'Passenger map is sized to approximately 60 percent of the available viewport');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
@@ -77,7 +77,7 @@ assert.ok(read('public/sw.js').includes("ladygo-app-shell-v17"), 'The website re
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
-assert.equal(publicUpdatePolicy.downloadUrl, 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk');
+assert.equal(publicUpdatePolicy.downloadUrl, 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download');
 assert.ok(!index.includes('ladygo.pages.dev') && index.includes('https://ladygo-kav.ru/'), 'Web metadata is canonical to ladygo-kav.ru, not pages.dev');
 assert.ok(publicIndex.includes('%WEB_TITLE%') && publicIndex.includes('https://ladygo-kav.ru/') && publicIndex.includes('ladygo-kav.ru/og-cover.svg') && publicIndex.includes('/manifest.webmanifest'), 'Expo Metro uses the public HTML template with the LadyGo title, canonical domain, social image and PWA metadata');
 assert.ok(!mapWeb.toLowerCase().includes('maplibre') && !mapWeb.toLowerCase().includes('openstreetmap') && !mapWeb.includes('google.com/maps'));
