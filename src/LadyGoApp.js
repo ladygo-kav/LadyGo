@@ -2422,6 +2422,24 @@ export default function LadyGoApp() {
     return () => { alive = false; clearTimeout(timer); };
   }, [query, searchField, pickup?.latitude, pickup?.longitude, destination?.latitude, destination?.longitude]);
 
+  const refreshVerifiedAdminProfile = useCallback(async (requireSuperAdmin = false) => {
+    const expectedUserId = session?.user?.id;
+    if (!expectedUserId || !supabase) return false;
+    const { data: refreshedSession, error: refreshError } = await supabase.auth.refreshSession();
+    if (refreshError) throw refreshError;
+    if (refreshedSession?.session?.user?.id !== expectedUserId) return false;
+    const { data, error } = await supabase.from('profiles')
+      .select('id,role,phone,email,is_super_admin,admin_previous_role')
+      .eq('id', expectedUserId).maybeSingle();
+    if (error) throw error;
+    if (!data || data.id !== expectedUserId
+      || (data.role !== 'admin' && data.is_super_admin !== true)
+      || (requireSuperAdmin && data.is_super_admin !== true)) return false;
+    profileRef.current = { ...(profileRef.current?.id === expectedUserId ? profileRef.current : {}), ...data };
+    setProfile(profileRef.current);
+    return true;
+  }, [session?.user?.id]);
+
   const adminOrdersLoadPromiseRef = useRef(null);
   const loadAdminOrders = useCallback(async () => {
     if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
@@ -2542,16 +2560,26 @@ export default function LadyGoApp() {
       setAdminApplicationsError(translateError(e));
       console.warn('LadyGo admin application list refresh failed:', e?.message || e);
     } finally { setAdminLoading(false); }
-  }, [profile?.role]);
+  }, [profile?.id, profile?.role, session?.user?.id]);
 
   const loadAdminDrivers = useCallback(async () => {
     if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
     setAdminDriversError('');
     try {
       // The list stays intentionally lightweight: no storage signing, documents or trip history.
-      const { data, error } = await supabase.rpc('ladygo_admin_list_live_drivers');
-      if (error) throw error;
-      const rows = data || [];
+      let driverResult = await supabase.rpc('ladygo_admin_list_live_drivers');
+      if (driverResult.error) {
+        const status = Number(driverResult.error.status || driverResult.error.statusCode || 0);
+        const code = String(driverResult.error.code || '');
+        if (status === 401 || status === 403 || code === '42501'
+          || /admin access required|permission denied|недостаточно прав/i.test(String(driverResult.error.message || ''))) {
+          if (await refreshVerifiedAdminProfile(false)) {
+            driverResult = await supabase.rpc('ladygo_admin_list_live_drivers');
+          }
+        }
+      }
+      if (driverResult.error) throw driverResult.error;
+      const rows = driverResult.data || [];
       const ids = rows.map(driver => driver.driver_id).filter(Boolean);
       const [profilesResult, applicationsResult] = ids.length ? await Promise.all([
         supabase.from('driver_profiles')
@@ -2589,10 +2617,10 @@ export default function LadyGoApp() {
       setAdminDriversError(translateError(e));
       console.warn('LadyGo admin driver list refresh failed:', e?.message || e);
     }
-  }, [profile?.role]);
+  }, [profile?.id, profile?.role, session?.user?.id, refreshVerifiedAdminProfile]);
 
   const loadAdminDriverDetails = useCallback(async (driverId, period = adminPeriod) => {
-    if (!driverId || !supabase || (profile?.role !== 'admin' && !profile?.is_super_admin)) return;
+    if (!driverId || !supabase || profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin)) return;
     const cached = adminDriverOrders[driverId];
     if (adminDriverDetails[driverId] && cached?.period === period) return;
     const requestKey = driverId + ':' + period;
@@ -2672,7 +2700,7 @@ export default function LadyGoApp() {
       }
       setAdminDriverDetailsLoading(current => ({ ...current, [driverId]: false }));
     }
-  }, [adminPeriod, adminDriverOrders, adminDriverDetails, adminDrivers, profile?.role]);
+  }, [adminPeriod, adminDriverOrders, adminDriverDetails, adminDrivers, profile?.id, profile?.role, session?.user?.id]);
 
   const freezeAdminDriver = (driver, hours) => {
     Alert.alert('Заморозить водителя?', `${driver.display_name || 'Водитель'} не сможет выходить на линию ${hours} ч.`, [
@@ -2730,7 +2758,7 @@ export default function LadyGoApp() {
       .subscribe();
     const refresh = setInterval(loadAdminDrivers, 30000);
     return () => { clearInterval(refresh); supabase.removeChannel(channel); };
-  }, [profile?.role, tab, loadAdminDrivers]);
+  }, [profile?.id, profile?.role, session?.user?.id, tab, loadAdminDrivers]);
 
   const loadAdminAccounts = useCallback(async () => {
     if (!supabase) return;
@@ -2752,8 +2780,14 @@ export default function LadyGoApp() {
         lastError = result.error;
         const code = String(lastError.code || '');
         const status = Number(lastError.status || lastError.statusCode || 0);
-        const permanent = status === 401 || status === 403 || code === '42501'
-          || code === 'PGRST202' || /недостаточно прав|permission denied/i.test(String(lastError.message || ''));
+        const permissionFailure = status === 401 || status === 403 || code === '42501'
+          || /недостаточно прав|permission denied|jwt expired|invalid jwt/i.test(String(lastError.message || ''));
+        if (permissionFailure && attempt === 0) {
+          const refreshed = await refreshVerifiedAdminProfile(true);
+          if (refreshed) continue;
+          break;
+        }
+        const permanent = permissionFailure || code === 'PGRST202';
         if (permanent || attempt === 2) break;
         await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
       }
@@ -2766,7 +2800,7 @@ export default function LadyGoApp() {
     } finally {
       setAdminAccountsLoading(false);
     }
-  }, [profile?.id, profile?.is_super_admin, session?.user?.id]);
+  }, [profile?.id, profile?.is_super_admin, session?.user?.id, refreshVerifiedAdminProfile]);
 
   // Load the admin workspaces when the admin tab opens, not only after
   // a manual tap on a secondary button. The database RPCs enforce admin access.
@@ -2774,7 +2808,7 @@ export default function LadyGoApp() {
     if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && profile?.is_super_admin !== true) || !supabase || tab !== 'admin') return;
     void loadAdminApplications();
     if (profile?.is_super_admin === true) void loadAdminAccounts();
-  }, [profile?.role, profile?.is_super_admin, tab, loadAdminApplications, loadAdminAccounts]);
+  }, [profile?.id, profile?.role, profile?.is_super_admin, session?.user?.id, tab, loadAdminApplications, loadAdminAccounts]);
 
   const changeAdminAccess = async (email, grantAccess) => {
     if (profile?.id !== session?.user?.id || profile?.is_super_admin !== true || !supabase) return;
