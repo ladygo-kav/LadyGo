@@ -20,7 +20,7 @@
 /* Version-aware direct downloads */
 .hero .hero-download-button{display:inline-flex;align-items:center;gap:13px;min-width:290px;min-height:66px;padding:12px 17px;border-radius:14px;background:#31945d;color:#fff;box-shadow:0 10px 26px #1763442b}
 .hero .hero-download-button:hover{background:#267c4c;transform:translateY(-2px);box-shadow:0 14px 30px #17634435}
-.hero .hero-download-button .arrow{flex:0 0 36px;width:36px;height:36px;border:1px solid #ffffff55;border-radius:10px;display:grid;place-items:center;font-size:21px}
+.download-card .download-button{width:100%;min-height:76px;justify-content:center;gap:14px;padding:16px 18px;text-align:center}.download-card .download-button>span{display:block;flex:1;font-size:clamp(16px,2.2vw,21px);font-weight:900;line-height:1.2;letter-spacing:.1px}.download-card .download-button .arrow{flex:0 0 36px;width:36px;height:36px;border:1px solid #ffffff55;border-radius:10px;display:grid;place-items:center;font-size:21px}
 .hero .hero-download-button span{font-size:12px;font-weight:800;line-height:1.35}
 .hero .hero-download-button small{display:block;margin-top:4px;font-size:9px;font-weight:500;opacity:.82}
 .apk-file-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
@@ -132,11 +132,19 @@ header{height:72px}
 @keyframes ladygo-progress{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
 @media(prefers-reduced-motion:reduce){.download-button.is-loading .arrow::after,.download-progress-track span{animation:none}}
 </style>
+
+<style id="ladygo-download-cta-emphasis">
+.download-card .download-button{display:flex;width:100%;min-height:78px;align-items:center;justify-content:center;gap:14px;padding:16px 20px;text-align:center;background:#16834b;color:#fff;border:2px solid #16834b;border-radius:14px;box-shadow:0 12px 28px #16834b40}
+.download-card .download-button>span{display:block;flex:1;font-size:clamp(17px,2.5vw,22px);font-weight:900;line-height:1.2;letter-spacing:.1px}
+.download-card .download-button .arrow{flex:0 0 38px;width:38px;height:38px;font-size:23px}
+.download-card .download-button:hover{background:#116b3d;border-color:#116b3d}
+@media(max-width:700px){.download-card .download-button{min-height:82px;padding:16px 14px}.download-card .download-button>span{font-size:clamp(17px,4.7vw,21px)}}
+</style>
 </head><body>
 <a class="skip" href="#main">Перейти к содержимому</a>
 <header><div class="wrap nav"><a class="brand" href="#"><span class="logo">L</span><span>LadyGo<small>ПОЕЗДКИ С ЗАБОТОЙ</small></span></a><nav><a href="#how">Как установить</a><a href="#faq">Вопросы</a></nav><a class="nav-cta" href="#download">Скачать приложение <b>↗</b></a><button class="menu" aria-label="Открыть меню" aria-expanded="false"><i></i><i></i></button></div><div class="mobile-nav" hidden><a href="#how">Как установить</a><a href="#faq">Вопросы</a><a href="#download">Скачать приложение</a></div></header>
 <main id="main">
-<section class="download" id="download"><div class="wrap download-grid"><div><div class="eyebrow light"><i></i> LADYGO ДЛЯ ANDROID</div><h1>Скачать LadyGo<br><em>на Android бесплатно.</em></h1><p>Официальный APK LadyGo для Android — последняя доступная версия приложения. Женское такси, детские поездки и доставка в одном приложении.</p><div class="assurance">✓　Файл публикуется из официального репозитория LadyGo</div></div><div class="download-card"><div class="file-head"><b class="file-logo">L</b><span><strong>LadyGo</strong><small>Приложение для Android</small></span><label>OFFICIAL</label></div><div class="version"><small>ПОСЛЕДНЯЯ СТАБИЛЬНАЯ ВЕРСИЯ</small><div class="apk-file-line"><strong id="apk-filename">LadyGo.apk</strong><span class="apk-version" id="version">Проверяем…</span></div><span id="date">Последняя стабильная версия</span></div><a class="button download-button" id="apk" href="https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk" rel="noopener"><b class="arrow">↓</b><span>Скачать APK<small id="size">Официальный файл · Android</small></span></a><p class="status" id="status" aria-live="polite">Проверяем доступность файла…</p><p class="release-fallback"><a href="https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk" rel="noopener noreferrer">Если загрузка не началась, нажмите здесь ещё раз</a></p>
+<section class="download" id="download"><div class="wrap download-grid"><div><div class="eyebrow light"><i></i> LADYGO ДЛЯ ANDROID</div><h1>Скачать LadyGo<br><em>на Android бесплатно.</em></h1><p>Официальный APK LadyGo для Android — последняя доступная версия приложения. Женское такси, детские поездки и доставка в одном приложении.</p><div class="assurance">✓　Файл публикуется из официального репозитория LadyGo</div></div><div class="download-card"><div class="file-head"><b class="file-logo">L</b><span><strong>LadyGo</strong><small>Приложение для Android</small></span><label>OFFICIAL</label></div><div class="version"><small>ПОСЛЕДНЯЯ СТАБИЛЬНАЯ ВЕРСИЯ</small><div class="apk-file-line"><strong id="apk-filename">LadyGo.apk</strong><span class="apk-version" id="version">Проверяем…</span></div><span id="date">Последняя стабильная версия</span></div><a class="button download-button" id="apk" href="https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk" rel="noopener"><b class="arrow">↓</b><span>LadyGo скачать для Android</span></a><p class="status" id="status" aria-live="polite">Проверяем доступность файла…</p><p class="release-fallback"><a href="https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk" rel="noopener noreferrer">Если загрузка не началась, нажмите здесь ещё раз</a></p>
 <p class="status" style="margin-top:8px;color:#8a5a25">Если Android пишет «Приложение не установлено» при обновлении, не удаляйте прежнюю версию без необходимости. Сначала убедитесь, что скачан актуальный официальный APK. Если ошибка повторяется, обратитесь в поддержку и укажите модель телефона.</p><div class="download-progress" id="download-progress" hidden><div class="download-progress-track"><span id="download-progress-fill"></span></div><small id="download-progress-label">Подготовка файла</small></div><div class="file-foot"><span>APK</span><span>Прямая загрузка</span><span>Бесплатно</span></div></div></div></section>
 <section class="section wrap" id="how"><div class="section-head"><div><div class="eyebrow"><i></i> БЕЗ СЛОЖНОСТЕЙ</div><h2>Установка —<br><em>три понятных шага.</em></h2></div><p>Скачайте установочный файл с официальной страницы и откройте его на телефоне.</p></div><div class="steps"><article><b>01</b><div class="step-icon">↓</div><h3>Скачайте файл</h3><p>Нажмите кнопку загрузки и дождитесь, пока APK сохранится на телефон.</p></article><article><b>02</b><div class="step-icon gold">APK</div><h3>Откройте APK</h3><p>Найдите файл в уведомлениях браузера или в папке «Загрузки».</p></article><article><b>03</b><div class="step-icon">✓</div><h3>Установите LadyGo</h3><p>Подтвердите установку Android и откройте приложение.</p></article></div><div class="tip"><b>i</b><p>Если Android попросит разрешение на установку из браузера, проверьте, что файл скачан с официальной страницы LadyGo, и разрешите установку для этого источника.</p></div></section>
 <section class="faq"><div class="wrap faq-grid"><div><div class="eyebrow"><i></i> ЕСТЬ ВОПРОСЫ?</div><h2>Коротко<br><em>и по делу.</em></h2><p>Не нашли ответ? Напишите в поддержку — поможем разобраться.</p><a class="plain-link" href="mailto:ladygosupport@gmail.com">Написать в поддержку <b>↗</b></a></div><div class="questions">
@@ -170,7 +178,7 @@ header{height:72px}
  const size=document.getElementById('size');
  const status=document.getElementById('status');
  if(filename) filename.textContent='LadyGo.apk';
- if(version) version.textContent='1.17.51';
+ if(version) version.textContent='1.17.55';
  if(date) date.textContent='Последняя стабильная версия LadyGo';
  if(size) size.textContent='Официальный APK · Android';
  const progress=document.getElementById('download-progress');
@@ -179,19 +187,19 @@ header{height:72px}
   button.href=directLatest;
   button.removeAttribute('download');
   button.removeAttribute('target');
-  button.setAttribute('aria-label','Скачать LadyGo APK напрямую');
+  button.setAttribute('aria-label','LadyGo скачать для Android');
   button.addEventListener('click',()=>{
    button.classList.add('is-loading');
    button.setAttribute('aria-busy','true');
    const buttonText=button.querySelector('span');
-   if(buttonText) buttonText.firstChild.textContent='Подготовка загрузки…';
+   if(buttonText) buttonText.textContent='Подготовка загрузки…';
    if(progress) progress.hidden=false;
    if(progressLabel) progressLabel.textContent='Подготавливаем скачивание APK…';
    if(status) status.textContent='Загрузка запущена. Проверьте уведомления браузера.';
    window.setTimeout(()=>{
     button.classList.remove('is-loading');
     button.removeAttribute('aria-busy');
-    if(buttonText) buttonText.firstChild.textContent='Скачать APK';
+    if(buttonText) buttonText.textContent='LadyGo скачать для Android';
     if(progressLabel) progressLabel.textContent='Если загрузка не началась, нажмите кнопку ещё раз.';
     if(status) status.textContent='Проверьте загрузки браузера. Если файл не появился, нажмите «Скачать APK» ещё раз.';
    },4500);
