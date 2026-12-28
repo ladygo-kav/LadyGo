@@ -16,6 +16,7 @@ const pricingService = readFileSync(new URL('../supabase/functions/pricing-servi
 const minimumFareMigration = readFileSync(new URL('../supabase/migrations/20261215120000_ladygo_minimum_fare_90.sql', import.meta.url), 'utf8');
 const waitingAndLegalMigration = readFileSync(new URL('../supabase/migrations/20261217120000_ladygo_waiting_and_legal_acceptance.sql', import.meta.url), 'utf8');
 const multiStopMigration = readFileSync(new URL('../supabase/migrations/20261217190000_ladygo_multi_stop_routes.sql', import.meta.url), 'utf8');
+const adminSuperRoleMigration = readFileSync(new URL('../supabase/migrations/20261228221133_ladygo_super_admin_authorization_fix.sql', import.meta.url), 'utf8');
 const waitingRate7Migration = readFileSync(new URL('../supabase/migrations/20261217160000_ladygo_waiting_rate_7_rub.sql', import.meta.url), 'utf8');
 const signupConsentMigration = readFileSync(new URL('../supabase/migrations/20261217123000_ladygo_signup_consent_trigger.sql', import.meta.url), 'utf8');
 const triggerFunctionSecurityMigration = readFileSync(new URL('../supabase/migrations/20261220182029_restrict_trigger_function_execution.sql', import.meta.url), 'utf8');
@@ -326,6 +327,9 @@ assert.ok(app.includes("sender_phone") && app.includes("Телефон отпр�
 
 assert.ok(app.includes("supabase.rpc('ladygo_admin_list_support_tickets')") && app.includes("sender_phone") && app.includes("Телефон отправителя:"), 'Admin support inbox loads sender contact details from an admin-only RPC instead of RLS-blocked profile queries');
 assert.ok(app.includes("supabase.rpc('ladygo_admin_update_support_ticket'") && app.includes("p_status: 'resolved'") && app.includes("ticket.status==='resolved'?'Открыть снова':'Закрыть без ответа'"), 'Admin support ticket close/reopen uses valid resolved/open database statuses through the guarded RPC');
+assert.ok(adminSuperRoleMigration.includes("role = 'admin' or is_super_admin is true") && adminSuperRoleMigration.includes('auth.uid()'), 'Main admin authorization accepts the explicit super-admin flag while remaining tied to the signed-in user');
+assert.ok(app.includes('adminTicketsInFlightRef.current') && app.includes('setAdminTicketsError') && app.includes('supabase.auth.refreshSession()') && !app.includes("Alert.alert('Не удалось загрузить обращения'"), 'Admin support loading is deduplicated, refreshes expired sessions once and never interrupts the user with a random permission modal');
+assert.ok(app.includes("if (adminSection === 'support') adminRefreshTasks.push(loadAdminTickets())") && app.includes("if(id==='support')loadAdminTickets()"), 'Admin support requests run only when the support section is opened or explicitly refreshed');
 
 assert.ok(app.includes('scheduleEnabled') && app.includes('parseLadyGoSchedule') && app.includes('scheduled_at: scheduledAt'), 'Passengers can schedule city and intercity rides');
 assert.ok(app.includes('keyboardType="number-pad"') && app.includes('formatLadyGoDateInput(value)') && app.includes('formatLadyGoTimeInput(value)') && app.includes('placeholder="ДД.ММ.ГГГГ"') && app.includes('placeholder="ЧЧ:ММ"') && app.includes('Например, 25.12.2026') && app.includes('Например, 14:30'), 'Preorder date and time use numeric-only entry with automatic separators and visible gray examples');
