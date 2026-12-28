@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://ladygo-api.nasral08-16.workers.dev/yandex"
+          BASE="https://api.ladygo-kav.ru/yandex"
           ORIGIN="https://ladygo-kav.ru"
           check_geocode() {
             local label="$1"
@@ -109,17 +109,17 @@ jobs:
             if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html \
               && grep -q 'id="root"' /tmp/ladygo-home.html \
               && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-home.html \
-              && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/app-static' /tmp/ladygo-home.html \
+              && grep -Fq 'https://api.ladygo-kav.ru/app-static' /tmp/ladygo-home.html \
               && grep -Fq 'https://ladygo-kav.ru/' /tmp/ladygo-home.html; then
               pass "ladygo-kav.ru serves the branded app shell with Cloudflare-first bundle delivery and same-origin fallback."
               BUNDLE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' /tmp/ladygo-home.html | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
-              BUNDLE_URL="https://ladygo-api.nasral08-16.workers.dev/app-static$BUNDLE_PATH"
+              BUNDLE_URL="https://api.ladygo-kav.ru/app-static$BUNDLE_PATH"
               BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
               BUNDLE_SIZE="$(wc -c < /tmp/ladygo-bundle.js 2>/dev/null || echo 0)"
               BUNDLE_TYPE="$(grep -i '^content-type:' /tmp/ladygo-bundle-headers.txt 2>/dev/null | tail -n 1 | tr -d '\r')"
               if [ "$BUNDLE_CODE" = "200" ] && [ "$BUNDLE_SIZE" -gt 100000 ] \
                 && printf '%s' "$BUNDLE_TYPE" | grep -qi 'javascript' \
-                && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js \
+                && grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js \
                 && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
                 pass "Cloudflare edge delivers the complete JavaScript bundle with a JavaScript MIME type and app endpoints."
               else
@@ -146,7 +146,7 @@ jobs:
 
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
-          APK_URL="https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"
+          APK_URL="https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"
           if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' && grep -Fq "$APK_URL" /tmp/ladygo-download.html && ! grep -Eqi 'nasral|ladygo-download\.' /tmp/ladygo-download.html; then
             pass "The separate APK download page links directly to the current official LadyGo release."
           else
@@ -154,7 +154,7 @@ jobs:
           fi
 
           UPDATE_POLICY="$(curl -fsS --retry 2 --retry-delay 2 --max-time 25 https://ladygo-kav.ru/app-update.json 2>&1)"
-          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"' >/dev/null; then
+          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"' >/dev/null; then
             pass "App update policy is served from ladygo-kav.ru and points to the current official APK."
           else
             fail "App update policy is missing, invalid or points outside the current official release."
@@ -320,7 +320,7 @@ jobs:
             // Test the same secured Yandex Geocoder/Geosuggest Worker used by the web app.
             // JS key #3 renders the map; Geocoder #4 and Geosuggest #5 remain Worker secrets.
             const geocoder = await page.evaluate(async () => {
-              const base = 'https://ladygo-api.nasral08-16.workers.dev/yandex';
+              const base = 'https://api.ladygo-kav.ru/yandex';
               const request = async path => {
                 try {
                   const response = await fetch(base + path, {
