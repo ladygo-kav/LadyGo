@@ -85,10 +85,10 @@ jobs:
           fi
           echo "Supabase Auth, Yandex Geocoder, reverse GPS and Geosuggest passed."
           CSS_PATH="/app-static/_expo/static/css/web-8816cc5495b335db640dce2aa04ab5c7.css"
-          CSS_STATUS="$(curl -sS --max-time 10 -o /tmp/ladygo-app.css -w '%{http_code}' "$ACTIVE_API_BASE$CSS_PATH" 2>/dev/null || true)"
-          CSS_TYPE="$(file -b --mime-type /tmp/ladygo-app.css 2>/dev/null || true)"
-          echo "LadyGo app CSS through API gateway: HTTP ${CSS_STATUS:-no response}; MIME $CSS_TYPE"
-          [ "$CSS_STATUS" = "200" ] && grep -q 'text/css' /tmp/ladygo-app.css || { head -c 700 /tmp/ladygo-app.css; echo; exit 1; }
+          CSS_STATUS="$(curl -sS --max-time 10 -D /tmp/ladygo-app.headers -o /tmp/ladygo-app.css -w '%{http_code}' "$ACTIVE_API_BASE$CSS_PATH" 2>/dev/null || true)"
+          CSS_TYPE="$(grep -i '^content-type:' /tmp/ladygo-app.headers | tail -1 | tr -d '\r' || true)"
+          echo "LadyGo app CSS through API gateway: HTTP ${CSS_STATUS:-no response}; $CSS_TYPE"
+          [ "$CSS_STATUS" = "200" ] && echo "$CSS_TYPE" | grep -qi 'text/css' && grep -q 'html,body,#root' /tmp/ladygo-app.css || { head -c 700 /tmp/ladygo-app.css; echo; exit 1; }
           JS_PATH="/app-static/_expo/static/js/web/AppEntry-1e552a860dadfbf24caf89f1905f8125.js"
           JS_STATUS="$(curl -sS --max-time 15 -o /tmp/ladygo-app.js -w '%{http_code}' "$ACTIVE_API_BASE$JS_PATH" 2>/dev/null || true)"
           echo "LadyGo app JS through API gateway: HTTP ${JS_STATUS:-no response}"
