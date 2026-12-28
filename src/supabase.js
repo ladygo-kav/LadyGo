@@ -6,7 +6,9 @@ import { AppState, Platform } from 'react-native';
 
 // Use the API Worker behind the exact same hostname as the website first.
 // This avoids the separate workers.dev hostname and keeps web requests same-origin.
-const DEFAULT_SUPABASE_URL = 'https://ladygo-kav.ru/api/supabase';
+const DEFAULT_SUPABASE_URL = Platform.OS === 'web'
+  ? 'https://ladygo-kav.ru/api/supabase'
+  : 'https://api.ladygo-kav.ru/supabase';
 export const SUPABASE_URL = (
   process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
 ).replace(/\/+$/, '');
@@ -18,10 +20,10 @@ const SUPABASE_BACKUP_BASE_URLS = [
   'https://itlzvcklnxznrtaqjttc.supabase.co'
 ];
 const SUPABASE_API_BASE_URLS = [...new Set([SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
-const SUPABASE_REQUEST_TIMEOUT_MS = 12000;
+const SUPABASE_REQUEST_TIMEOUT_MS = 18000;
 const SUPABASE_SAFE_READ_TIMEOUT_MS = 6500;
 const SUPABASE_STORAGE_TIMEOUT_MS = 45000;
-const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 9000;
+const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 18000;
 const SUPABASE_SIGNUP_TIMEOUT_MS = 10000;
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 500, 502, 503, 504, 520, 522, 523, 524]);
 // These POST RPCs are read-only operations. Mutating RPCs and all other writes
@@ -96,7 +98,7 @@ const fetchWithTimeout = async (input, init = {}) => {
       : safePhonePasswordLogin
         ? Math.max(4000, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 1800)
         : safePasswordLogin
-          ? Math.max(4000, 8500 - attempt * 1500)
+          ? Math.max(5000, 14000 - attempt * 2000)
           : safeSignUp
             ? Math.max(5000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 1500)
             : safeReadRequest
