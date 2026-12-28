@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const indexPath = process.argv[2] || 'dist/index.html';
-const workerBase = 'https://api.ladygo-kav.ru/app-static';
+const workerBase = 'https://ladygo-edge-router.nasral08-16.workers.dev/api/app-static';
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const buildTag = encodeURIComponent(String(packageJson.version || 'dev'));
 let html = readFileSync(indexPath, 'utf8');
@@ -36,7 +36,7 @@ const loader = `<script id="ladygo-bundle-loader" data-bundle-path="${bundlePath
   var workerBase = '${workerBase}';
   var bundlePath = '${bundlePath}';
   var bundleUrl = bundlePath + '?ladygo_build=${buildTag}';
-  var sources = [workerBase + bundleUrl, 'https://ladygo-edge-router.nasral08-16.workers.dev/api/app-static' + bundleUrl, 'https://ladygo-api.nasral08-16.workers.dev/app-static' + bundleUrl, bundleUrl];
+  var sources = [workerBase + bundleUrl, 'https://api.ladygo-kav.ru/app-static' + bundleUrl, 'https://api-gateway.ladygo-kav.ru/app-static' + bundleUrl, 'https://ladygo-api.nasral08-16.workers.dev/app-static' + bundleUrl, bundleUrl];
   var root = document.getElementById('root');
 
   // Refresh an older installed service worker before loading the current bundle.
