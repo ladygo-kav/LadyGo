@@ -147,7 +147,7 @@ jobs:
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
           APK_URL="https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"
-          if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' && grep -Fq "$APK_URL" /tmp/ladygo-download.html && ! grep -Eqi 'nasral|ladygo-download\.' /tmp/ladygo-download.html; then
+          if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' && grep -Fq "$APK_URL" /tmp/ladygo-download.html && ! grep -Eqi 'github\.com/nasral0816-netizen|nasral0816-netizen|ladygo-download\.onrender\.com' /tmp/ladygo-download.html; then
             pass "The separate APK download page links directly to the current official LadyGo release."
           else
             fail "The APK download page is missing, or still has an old username/download host."
