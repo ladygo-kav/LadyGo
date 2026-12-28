@@ -3254,7 +3254,7 @@ export default function LadyGoApp() {
 
   const requestPasswordReset = async () => {
     const normalizedEmail = String(email || '').trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(normalizedEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       Alert.alert('Проверь email', 'Переключись на вход по email и введи адрес, указанный при регистрации.');
       return;
     }
@@ -3302,6 +3302,20 @@ export default function LadyGoApp() {
       Alert.alert('Не удалось изменить пароль', translateError(error));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const cancelPasswordRecovery = async () => {
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' });
+      if (error) throw error;
+      setPasswordRecoveryMode(false);
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setSession(null);
+      setProfile(null);
+    } catch (error) {
+      Alert.alert('Не удалось вернуться ко входу', translateError(error));
     }
   };
 
@@ -3959,7 +3973,7 @@ export default function LadyGoApp() {
   </SafeAreaView>;
 
   if (boot || authFinalizing) return <View style={st.loading}><ActivityIndicator size="large" color={P.green}/><Text style={st.muted}>Загружаем LadyGo…</Text></View>;
-  if (session?.user?.id && profile?.id !== session.user.id) return <SafeAreaView style={st.loading}>
+  if (!passwordRecoveryMode && session?.user?.id && profile?.id !== session.user.id) return <SafeAreaView style={st.loading}>
     <StatusBar hidden={true} barStyle="dark-content" backgroundColor="#F5F7F6"/>
     {profileLoadError ? <>
       <Text style={{color:P.ink,fontSize:18,fontWeight:'900',textAlign:'center'}}>Не удалось открыть профиль</Text>
@@ -4013,7 +4027,7 @@ export default function LadyGoApp() {
           <TouchableOpacity style={[st.primaryBtn,busy&&st.disabled]} onPress={saveRecoveredPassword} disabled={busy}>
             {busy ? <ActivityIndicator color="#fff"/> : <Text style={st.primaryText}>Сохранить новый пароль</Text>}
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => {setPasswordRecoveryMode(false);setNewPassword('');setConfirmNewPassword('');}}>
+          <TouchableOpacity onPress={cancelPasswordRecovery}>
             <Text style={st.switchText}>Вернуться ко входу</Text>
           </TouchableOpacity>
         </View>
