@@ -103,9 +103,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.53', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000017, 'Android versionCode supports in-place updates from legacy installs');
-assert.equal(packageJson.version, '1.17.53', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.54', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000018, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(packageJson.version, '1.17.54', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -167,7 +167,7 @@ const androidBuildProperties = config.expo.plugins.find(plugin => Array.isArray(
 assert.deepEqual(androidBuildProperties?.buildArchs, ['arm64-v8a'], 'Release APK contains only the supported 64-bit ARM architecture');
 assert.equal(androidBuildProperties?.enableMinifyInReleaseBuilds, false, 'Release avoids R8 minification while native startup stability is verified');
 assert.equal(androidBuildProperties?.enableShrinkResourcesInReleaseBuilds, false, 'Release avoids native resource shrinking while startup stability is verified');
-assert.ok(app.includes("Auth bootstrap exceeded 20 seconds") && app.includes('Keep the auth callback synchronous'), 'Auth bootstrap tolerates slow network startup and keeps database work outside the auth callback lock');
+assert.ok(app.includes("Auth bootstrap exceeded 8 seconds") && app.includes('Keep the auth callback synchronous'), 'Auth bootstrap tolerates slow network startup and keeps database work outside the auth callback lock');
 assert.ok(packageJson.dependencies['expo-yandex-mapkit'] && !packageJson.dependencies['@maplibre/maplibre-react-native'], 'Yandex MapKit native dependency replaces MapLibre');
 assert.ok(!packageJson.dependencies['react-native-maps'], 'Unused alternate native map package is removed');
 assert.ok(config.expo.android.permissions.includes('CAMERA'), 'Android CAMERA permission is declared');
@@ -305,8 +305,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.53', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000017, 'Android versionCode supports in-place updates from legacy installs');
+assert.equal(config.expo.version, '1.17.54', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000018, 'Android versionCode supports in-place updates from legacy installs');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -328,7 +328,7 @@ assert.ok(app.includes('ladygo_get_available_preorders') && app.includes('ladygo
 assert.ok(pricingService.includes('p_scheduled_at:body.scheduled_at??null') && pricingService.includes('const scheduledMillis=body.scheduled_at'), 'Pricing validates and persists scheduled ride times');
 
 assert.ok(supabaseClient.includes("const DEFAULT_SUPABASE_URL = 'https://ladygo-api.nasral08-16.workers.dev/supabase'") && envFile.includes('EXPO_PUBLIC_SUPABASE_URL=https://ladygo-api.nasral08-16.workers.dev/supabase'), 'App and build use the independent API Worker as the primary route');
-assert.ok(supabaseClient.includes('SUPABASE_REQUEST_TIMEOUT_MS = 25000') && app.includes('Auth bootstrap exceeded 20 seconds'), 'Unavailable network cannot block app startup indefinitely');
+assert.ok(supabaseClient.includes('SUPABASE_REQUEST_TIMEOUT_MS = 25000') && app.includes('Auth bootstrap exceeded 8 seconds'), 'Unavailable network cannot block app startup indefinitely');
 
 assert.ok(app.includes('LADYGO_UPDATE_POLICY_URL') && app.includes('https://ladygo-kav.ru/app-update.json'), 'App checks the remote mandatory-update policy');
 assert.ok(app.includes('compareLadyGoVersions') && app.includes('BackHandler.addEventListener') && app.includes('Обновите приложение'), 'Mandatory update gate compares versions and cannot be dismissed with Android back');
