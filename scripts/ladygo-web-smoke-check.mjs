@@ -44,7 +44,7 @@ assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('boundedBy ? { boundedBy }'), 'Address search uses the selected route point as a soft locality ranking hint');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка на карте ('), 'Unresolved reverse geocoding does not expose raw coordinates as an address');
-assert.ok(read('public/sw.js').includes('ladygo-app-shell-v8'), 'Address search update invalidates the previous browser app shell cache');
+assert.ok(read('public/sw.js').includes('ladygo-app-shell-v9'), 'Address search update invalidates the previous browser app shell cache');
 assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
 assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
 assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Yandex Geosuggest is configured as a separately enabled service');
@@ -67,7 +67,7 @@ assert.ok(app.includes('Скачать приложение') && app.includes('�
 assert.ok(app.includes('expandedMapHeight') && app.includes('0.60'), 'Passenger map is sized to approximately 60 percent of the available viewport');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
-assert.ok(read('public/sw.js').includes("ladygo-app-shell-v8"), 'The website refreshes the previous service-worker cache after the Yandex address-search update');
+assert.ok(read('public/sw.js').includes("ladygo-app-shell-v9"), 'The website refreshes the previous service-worker cache after the Yandex address-search update');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
@@ -84,4 +84,4 @@ assert.ok(yandexWebAdapter.includes('Проверьте доступность a
 assert.ok(publicIndex.includes('id="ladygo-boot"') && publicIndex.includes('ladygo-boot-spinner'), 'The exported website displays a branded loading screen instead of a blank white page while JavaScript initializes');
 assert.ok(app.includes('auth bootstrap safety deadline reached') && app.includes("Auth bootstrap exceeded 8 seconds") && app.includes('clearTimeout(bootFailSafe)'), 'A stalled Supabase browser auth restore cannot leave the app behind an endless loading spinner');
 assert.ok(read('.github/workflows/ladygo-web.yml').includes('npx expo export --platform web --output-dir dist --clear') && !read('.github/workflows/ladygo-web.yml').includes('--no-minify'), 'Production web bundle is minified to reduce startup time on mobile networks');
-assert.ok(read('public/sw.js').includes('ladygo-app-shell-v8'), 'The new release invalidates the previous service-worker cache');
+assert.ok(read('public/sw.js').includes('ladygo-app-shell-v9'), 'The new release invalidates the previous service-worker cache');
