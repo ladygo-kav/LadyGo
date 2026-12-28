@@ -110,7 +110,7 @@ const fetchWithTimeout = async (input, init = {}) => {
       // Pages can return an HTML 404 when the Worker route is unavailable.
       // Retry this routing failure via workers.dev / Pages before failing the API call.
       const gatewayHtmlNotFound = response.status === 404
-        && /text\\/html/i.test(response.headers.get('content-type') || '');
+        && String(response.headers.get('content-type') || '').toLowerCase().includes('text/html');
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
       if (retryable && (authRouteFallback || gatewayHtmlNotFound || retryableTransientResponse) && attempt < targets.length - 1) {
