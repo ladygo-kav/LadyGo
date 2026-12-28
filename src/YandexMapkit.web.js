@@ -278,10 +278,12 @@ export async function suggest(query, options = {}) {
     text,
     lang: 'ru_RU',
     results: Math.min(10, Math.max(1, Number(options.resultPageSize || 10))),
-    types: 'geo',
+    types: typeof options.types === 'string' && options.types ? options.types : 'geo',
     print_address: 1,
     attrs: 'uri'
   };
+  if (options.orgAddressKind) params.org_address_kind = String(options.orgAddressKind);
+  if (options.countries) params.countries = String(options.countries);
   try {
     const payload = await requestYandexProxy('/suggest', params);
     const rows = Array.isArray(payload?.results) ? payload.results : [];
