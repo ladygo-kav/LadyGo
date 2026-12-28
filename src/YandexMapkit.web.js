@@ -388,6 +388,63 @@ export async function findDrivingRoutes(points) {
 }
 
 
+// Web children are declarative overlay descriptions. They are intentionally
+// not rendered as DOM nodes: the adapter translates them into native Yandex
+// MapKit GeoObjects. Keep these functions exported so JSX elements have stable
+// component identities when YandexMapView inspects its children.
+export function Marker(_props) {
+  return null;
+}
+Marker.displayName = 'LadyGoYandexMarker';
+
+export function Polyline(_props) {
+  return null;
+}
+Polyline.displayName = 'LadyGoYandexPolyline';
+
+function childItems(children) {
+  const markers = [];
+  const polylines = [];
+  const visit = node => {
+    if (node == null || typeof node === 'boolean') return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (!React.isValidElement(node)) return;
+    if (node.type === Marker || node.type?.displayName === 'LadyGoYandexMarker') {
+      markers.push(node.props || {});
+      return;
+    }
+    if (node.type === Polyline || node.type?.displayName === 'LadyGoYandexPolyline') {
+      polylines.push(node.props || {});
+      return;
+    }
+    // Fragments and ordinary layout nodes (View/Text) may contain overlays.
+    visit(node.props?.children);
+  };
+  visit(children);
+  return { markers, polylines };
+}
+
+function labelFrom(children) {
+  const parts = [];
+  const visit = node => {
+    if (node == null || typeof node === 'boolean') return;
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (typeof node === 'string' || typeof node === 'number') {
+      parts.push(String(node));
+      return;
+    }
+    if (React.isValidElement(node)) visit(node.props?.children);
+  };
+  visit(children);
+  return parts.join('').replace(/\\s+/g, ' ').trim();
+}
+
 export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwardedRef) {
   const hostRef = useRef(null);
   const mapRef = useRef(null);
@@ -404,8 +461,23 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
     polylines.forEach(item => {
       const points = (item.points || []).map(p => [Number(p.latitude), Number(p.longitude)]).filter(p => p.every(Number.isFinite));
       if (points.length < 2) return;
-      const line = new maps.Polyline(points, {}, { strokeColor: item.strokeColor || '#2563EB', strokeWidth: Number(item.strokeWidth) || 6, strokeOpacity: 0.92 });
-      map.geoObjects.add(line); overlaysRef.current.push(line);
+      const outlineWidth = Number(item.outlineWidth) || 0;
+      if (item.outlineColor && outlineWidth > 0) {
+        const outline = new maps.Polyline(points, {}, {
+          strokeColor: item.outlineColor,
+          strokeWidth: Math.max(Number(item.strokeWidth) || 6, outlineWidth),
+          strokeOpacity: 0.96
+        });
+        map.geoObjects.add(outline);
+        overlaysRef.current.push(outline);
+      }
+      const line = new maps.Polyline(points, {}, {
+        strokeColor: item.strokeColor || '#2563EB',
+        strokeWidth: Number(item.strokeWidth) || 6,
+        strokeOpacity: 0.92
+      });
+      map.geoObjects.add(line);
+      overlaysRef.current.push(line);
     });
     markers.forEach(item => {
       const lat = Number(item.point?.latitude), lon = Number(item.point?.longitude);
