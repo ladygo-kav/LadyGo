@@ -7,6 +7,7 @@ on:
       - 'src/LadyGoApp.js'
       - 'src/YandexMapkit.web.js'
       - 'public/sw.js'
+      - 'cloudflare-workers/ladygo-api/worker.js'
       - '.github/workflows/ladygo-site-health.yml'
   workflow_run:
     workflows: ["pages build and deployment"]
@@ -29,6 +30,40 @@ jobs:
     steps:
       - name: Wait for GitHub Pages branch deployment
         run: sleep 45
+      - name: Verify live Yandex Geocoder and Geosuggest through LadyGo Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://ladygo-api.nasral08-16.workers.dev/yandex"
+          ORIGIN="https://ladygo-kav.ru"
+          check_geocode() {
+            local label="$1"
+            local query="$2"
+            local output="/tmp/ladygo-yandex-$label.json"
+            local status
+            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=$query" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$BASE/geocode")"
+            echo "$label Geocoder HTTP: $status"
+            if [ "$status" != "200" ]; then cat "$output"; exit 1; fi
+            if ! jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null; then
+              echo "Yandex Geocoder returned no address objects for $label:"
+              cat "$output"
+              exit 1
+            fi
+            jq -r '.response.GeoObjectCollection.featureMember[0].GeoObject | {name,description,point:.Point.pos,formattedAddress:.metaDataProperty.GeocoderMetaData.Address.formatted}' "$output"
+          }
+          check_geocode "city" "Пятигорск, Россия"
+          check_geocode "typed-address" "улица Горького, дом 14, Кисловодск, Ставропольский край, Россия"
+          check_geocode "reverse-gps" "42.716800,43.905200"
+          SUGGEST="/tmp/ladygo-yandex-suggest.json"
+          SUGGEST_STATUS="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "text=Пятигорск" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$SUGGEST" -w '%{http_code}' "$BASE/suggest")"
+          echo "Geosuggest HTTP: $SUGGEST_STATUS"
+          if [ "$SUGGEST_STATUS" != "200" ] || ! jq -e '(.results | type == "array") and (.results | length > 0)' "$SUGGEST" >/dev/null; then
+            echo "Yandex Geosuggest returned no suggestions:"
+            cat "$SUGGEST"
+            exit 1
+          fi
+          echo "Yandex Geocoder, reverse GPS and Geosuggest are responding with results."
+
       - name: Check GitHub Pages domain and official APK download
         id: check
         shell: bash
