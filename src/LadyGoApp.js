@@ -1462,10 +1462,13 @@ export default function LadyGoApp() {
         setDriverOrders([]);
         setTab(current => current === 'driver' ? 'ride' : current);
       }
+      const known = profileRef.current?.id === userId ? profileRef.current : {};
+      const nextProfile = { ...known, ...row };
+      profileRef.current = nextProfile;
       setProfile(current => {
         const currentMatchesUser = current?.id === userId;
         if (currentMatchesUser && current.role === row.role && current.phone === row.phone && current.is_super_admin === row.is_super_admin && current.admin_previous_role === row.admin_previous_role) return current;
-        return { ...(currentMatchesUser ? current : {}), ...row };
+        return { ...(currentMatchesUser ? current : {}), ...nextProfile };
       });
     };
     const refreshRole = async () => {
@@ -1685,8 +1688,14 @@ export default function LadyGoApp() {
         const eventSequence = ++authEventSequenceRef.current;
         profileLoadSequenceRef.current += 1;
         const nextUserId = next?.user?.id || null;
-        if (profileRef.current?.id !== nextUserId) profileRef.current = null;
-        setProfile(current => current?.id === nextUserId ? current : null);
+        setProfile(current => {
+          if (current?.id === nextUserId) {
+            profileRef.current = current;
+            return current;
+          }
+          profileRef.current = null;
+          return null;
+        });
         setProfileLoadError('');
         setSession(next);
         if (next?.user) {
