@@ -38,7 +38,7 @@ assert.ok(app.includes("from './platform'") && app.includes("from './YandexMapki
 assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Native map is resolved by its platform-specific module');
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
-assert.ok(mapWeb.includes('EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY') && mapWeb.includes('https://geocode-maps.yandex.ru/v1/') && mapWeb.includes('normalizeGeocoderFeature'), 'Web address lookup uses the separate official Yandex Geocoder HTTP API key');
+assert.ok(mapWeb.includes('YANDEX_PROXY_BASE') && mapWeb.includes("requestYandexProxy('/geocode'") && mapWeb.includes("requestYandexProxy('/suggest'"), 'Web address lookup uses the server-side Yandex Geocoder and Geosuggest proxy');
 assert.ok(mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
 assert.ok(mapWeb.includes("const coordinates = [latitude, longitude]") && mapWeb.includes('searchCoordOrder: \'latlong\'') && mapWeb.includes('geocode(request, geocodeOptions)') && mapWeb.includes('coordorder=latlong'), 'Yandex Maps JS reverse geocoding explicitly uses latitude-longitude coordinate order');
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
@@ -68,7 +68,7 @@ assert.ok(app.includes('Скачать приложение') && app.includes('�
 assert.ok(app.includes('expandedMapHeight') && app.includes('0.60'), 'Passenger map is sized to approximately 60 percent of the available viewport');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
-assert.ok(read('public/sw.js').includes("ladygo-app-shell-v13"), 'The website refreshes the previous service-worker cache after the Yandex address-search update');
+assert.ok(read('public/sw.js').includes("ladygo-app-shell-v14"), 'The website refreshes the previous service-worker cache after the Yandex address-search update');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
