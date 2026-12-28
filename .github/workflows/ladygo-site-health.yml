@@ -349,30 +349,52 @@ jobs:
             // Test the same secured Yandex Geocoder/Geosuggest Worker used by the web app.
             // JS key #3 renders the map; Geocoder #4 and Geosuggest #5 remain Worker secrets.
             const geocoder = await page.evaluate(async () => {
-              const base = 'https://ladygo-kav.ru/api/yandex';
-              const request = async path => {
-                try {
-                  const response = await fetch(base + path, {
-                    method: 'GET',
-                    headers: { Accept: 'application/json' },
-                    cache: 'no-store',
-                    credentials: 'omit',
-                    signal: AbortSignal.timeout(15000)
-                  });
-                  const payload = await response.json();
-                  const members = payload?.response?.GeoObjectCollection?.featureMember;
-                  const rows = Array.isArray(members) ? members : [];
-                  return {
-                    status: response.status,
-                    count: rows.length,
-                    first: rows[0]?.GeoObject?.name
-                      || rows[0]?.GeoObject?.metaDataProperty?.GeocoderMetaData?.Address?.formatted || '',
-                    formatted: rows[0]?.GeoObject?.metaDataProperty?.GeocoderMetaData?.Address?.formatted || '',
-                    error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
-                  };
-                } catch (error) {
-                  return { status: 0, count: -1, first: '', formatted: '', error: String(error?.message || error) };
+              const bases = [
+                'https://ladygo-kav.ru/api/yandex',
+                'https://ladygo-api.nasral08-16.workers.dev/yandex'
+              ];
+              const fetchPayload = async path => {
+                let lastError = 'All LadyGo Yandex API routes are unavailable';
+                for (const base of bases) {
+                  try {
+                    const response = await fetch(base + path, {
+                      method: 'GET',
+                      headers: { Accept: 'application/json' },
+                      cache: 'no-store',
+                      credentials: 'omit',
+                      signal: AbortSignal.timeout(15000)
+                    });
+                    const text = await response.text();
+                    let payload;
+                    try { payload = text ? JSON.parse(text) : {}; }
+                    catch (_) {
+                      lastError = 'HTTP ' + response.status + ' returned non-JSON from ' + base;
+                      if ([403, 404, 502, 503].includes(response.status)) continue;
+                      return { status: response.status, payload: {}, error: lastError };
+                    }
+                    if (!response.ok && [403, 404, 502, 503].includes(response.status)) {
+                      lastError = 'HTTP ' + response.status + ' from ' + base;
+                      continue;
+                    }
+                    return { status: response.status, payload, error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status) };
+                  } catch (error) {
+                    lastError = String(error?.message || error);
+                  }
                 }
+                return { status: 0, payload: {}, error: lastError };
+              };
+              const request = async path => {
+                const result = await fetchPayload(path);
+                const members = result.payload?.response?.GeoObjectCollection?.featureMember;
+                const rows = Array.isArray(members) ? members : [];
+                return {
+                  status: result.status,
+                  count: rows.length,
+                  first: rows[0]?.GeoObject?.name
+                    || rows[0]?.GeoObject?.metaDataProperty?.GeocoderMetaData?.Address?.formatted || '',
+                  formatted: rows[0]?.GeoObject?.metaDataProperty?.GeocoderMetaData?.Address?.formatted || '',
+                  error: result.error
+                };
               };
               const geocode = value => request('/geocode?geocode=' + encodeURIComponent(value)
                 + '&lang=ru_RU&results=5');
@@ -393,38 +415,22 @@ jobs:
             });
             const reverseGps = await geocode(browserGps.longitude.toFixed(6) + ',' + browserGps.latitude.toFixed(6));
               const typedStreet = await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия');
-              let suggestCity;
-              try {
-                const response = await fetch(base + '/suggest?text=' + encodeURIComponent('Пятигорск')
-                  + '&lang=ru_RU&results=5&types=geo&print_address=1&attrs=uri',
-                  { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'omit',
-                    signal: AbortSignal.timeout(15000) });
-                const payload = await response.json();
-                suggestCity = {
-                  status: response.status,
-                  count: Array.isArray(payload?.results) ? payload.results.length : 0,
-                  first: payload?.results?.[0]?.title?.text || '',
-                  error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
-                };
-              } catch (error) {
-                suggestCity = { status: 0, count: -1, first: '', error: String(error?.message || error) };
-              }
-              let suggestSchool;
-              try {
-                const response = await fetch(base + '/suggest?text=' + encodeURIComponent('Школа 12, Пятигорск')
-                  + '&lang=ru_RU&results=8&types=biz,geo&countries=ru&org_address_kind=house&print_address=1&attrs=uri',
-                  { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'omit',
-                    signal: AbortSignal.timeout(15000) });
-                const payload = await response.json();
-                suggestSchool = {
-                  status: response.status,
-                  count: Array.isArray(payload?.results) ? payload.results.length : 0,
-                  first: payload?.results?.[0]?.title?.text || '',
-                  error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
-                };
-              } catch (error) {
-                suggestSchool = { status: 0, count: -1, first: '', error: String(error?.message || error) };
-              }
+              const citySuggestResult = await fetchPayload('/suggest?text=' + encodeURIComponent('Пятигорск')
+                + '&lang=ru_RU&results=5&types=geo&print_address=1&attrs=uri');
+              const suggestCity = {
+                status: citySuggestResult.status,
+                count: Array.isArray(citySuggestResult.payload?.results) ? citySuggestResult.payload.results.length : 0,
+                first: citySuggestResult.payload?.results?.[0]?.title?.text || '',
+                error: citySuggestResult.error
+              };
+              const schoolSuggestResult = await fetchPayload('/suggest?text=' + encodeURIComponent('Школа 12, Пятигорск')
+                + '&lang=ru_RU&results=8&types=biz,geo&countries=ru&org_address_kind=house&print_address=1&attrs=uri');
+              const suggestSchool = {
+                status: schoolSuggestResult.status,
+                count: Array.isArray(schoolSuggestResult.payload?.results) ? schoolSuggestResult.payload.results.length : 0,
+                first: schoolSuggestResult.payload?.results?.[0]?.title?.text || '',
+                error: schoolSuggestResult.error
+              };
               return { typedCity, browserGps, reverseGps, typedStreet, suggestCity, suggestSchool };
             });
             console.log('YANDEX_WORKER_GEOCODER_STATE=' + JSON.stringify(geocoder));
