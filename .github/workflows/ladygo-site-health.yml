@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
           # Apex is a Cloudflare Worker Custom Domain; workers.dev remains a network fallback.
-          API_BASES=("https://ladygo-kav.ru/api" "https://ladygo-edge-router.nasral08-16.workers.dev/api" "https://api-gateway.ladygo-kav.ru" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
+          API_BASES=("https://api.ladygo-kav.ru" "https://api-gateway.ladygo-kav.ru" "https://ladygo-edge-router.nasral08-16.workers.dev/api" "https://ladygo-api.nasral08-16.workers.dev" "https://ladygo-kav.ru/api")
           ACTIVE_API_BASE=""
           for candidate in "${API_BASES[@]}"; do
             HEALTH_STATUS="$(curl -sS --max-time 8 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$candidate/healthz" 2>/dev/null || true)"
@@ -162,14 +162,14 @@ jobs:
             if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html \
               && grep -q 'id="root"' /tmp/ladygo-home.html \
               && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-home.html \
-              && grep -Fq 'https://ladygo-kav.ru/api/app-static' /tmp/ladygo-home.html \
+              && grep -Fq 'https://api.ladygo-kav.ru/app-static' /tmp/ladygo-home.html \
               && grep -Fq 'https://ladygo-kav.ru/' /tmp/ladygo-home.html; then
               pass "ladygo-kav.ru serves the branded app shell with Cloudflare-first bundle delivery and same-origin fallback."
               BUNDLE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' /tmp/ladygo-home.html | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
-              BUNDLE_URL="https://ladygo-kav.ru/api/app-static$BUNDLE_PATH"
+              BUNDLE_URL="https://api.ladygo-kav.ru/app-static$BUNDLE_PATH"
               BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
               if [ "$BUNDLE_CODE" != "200" ]; then
-                BUNDLE_URL="https://ladygo-api.nasral08-16.workers.dev/app-static$BUNDLE_PATH"
+                BUNDLE_URL="https://ladygo-edge-router.nasral08-16.workers.dev/api/app-static$BUNDLE_PATH"
                 BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
               fi
               BUNDLE_SIZE="$(wc -c < /tmp/ladygo-bundle.js 2>/dev/null || echo 0)"
@@ -203,10 +203,10 @@ jobs:
 
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
-          APK_URL="https://ladygo-kav.ru/api/supabase/functions/v1/ladygo-apk-download"
-          APK_BACKUP_URL="https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"
+          APK_URL="$ACTIVE_API_BASE/supabase/functions/v1/ladygo-apk-download"
+          APK_BACKUP_URL="https://ladygo-edge-router.nasral08-16.workers.dev/api/supabase/functions/v1/ladygo-apk-download"
           if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' \
-            && grep -Fq 'https://ladygo-kav.ru/api/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-download.html \
+            && grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-download.html \
             && grep -Fq "$APK_BACKUP_URL" /tmp/ladygo-download.html \
             && grep -Fq "get('autostart')==='1'" /tmp/ladygo-download.html \
             && ! grep -Eqi 'github\.com/nasral0816-netizen|nasral0816-netizen|ladygo-download\.onrender\.com' /tmp/ladygo-download.html; then
@@ -387,8 +387,8 @@ jobs:
             // JS key #3 renders the map; Geocoder #4 and Geosuggest #5 remain Worker secrets.
             const geocoder = await page.evaluate(async () => {
               const bases = [
-                'https://ladygo-kav.ru/api/yandex',
-                'https://ladygo-api.nasral08-16.workers.dev/yandex'
+                'https://api.ladygo-kav.ru/yandex',
+                'https://ladygo-edge-router.nasral08-16.workers.dev/api/yandex'
               ];
               const fetchPayload = async path => {
                 let lastError = 'All LadyGo Yandex API routes are unavailable';
