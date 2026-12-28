@@ -2,6 +2,9 @@ import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef 
 import { Text, View } from 'react-native';
 
 let apiPromise = null;
+const yandexResponseCache = new Map();
+const yandexInFlight = new Map();
+const YANDEX_CACHE_TTL_MS = 45_000;
 
 function loadMapsApi() {
   if (typeof window === 'undefined') return Promise.reject(new Error('Яндекс Карты доступны только в браузере.'));
@@ -141,42 +144,63 @@ const YANDEX_PROXY_BASES = [
 ];
 
 async function requestYandexProxy(path, params) {
-  let lastError = null;
-  for (const base of YANDEX_PROXY_BASES) {
-    const url = new URL(base + path);
-    for (const [key, value] of Object.entries(params || {})) {
-      if (value !== undefined && value !== null && value !== '') {
-        url.searchParams.set(key, String(value));
-      }
-    }
-    try {
-      const response = await fetch(url.toString(), {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        credentials: 'omit'
-      });
-      const body = await response.text();
-      let payload;
-      try { payload = body ? JSON.parse(body) : {}; }
-      catch (_) { payload = { error: body || 'Invalid JSON from Yandex proxy' }; }
-      if (!response.ok) {
-        const message = payload?.message || payload?.error || ('HTTP ' + response.status);
-        const error = new Error('LadyGo Yandex ' + path + ': ' + message);
-        error.status = response.status;
-        error.code = payload?.code || payload?.error;
-        lastError = error;
-        if ([400, 401, 405, 410].includes(response.status)) throw error;
-        continue;
-      }
-      return payload;
-    } catch (error) {
-      lastError = error;
-      console.warn('LadyGo Yandex proxy route failed:', base, error?.message || error);
-      if ([400, 401, 405, 410].includes(Number(error?.status))) throw error;
-    }
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null && value !== '') query.set(key, String(value));
   }
-  throw lastError || new Error('All LadyGo Yandex API routes are unavailable');
+  const cacheKey = path + '?' + query.toString();
+  const cached = yandexResponseCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.payload;
+  if (yandexInFlight.has(cacheKey)) return yandexInFlight.get(cacheKey);
+
+  const request = (async () => {
+    let lastError = null;
+    for (const base of YANDEX_PROXY_BASES) {
+      const url = base + path + '?' + query.toString();
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 6500);
+      try {
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          cache: 'no-store',
+          credentials: 'omit',
+          signal: controller.signal
+        });
+        const body = await response.text();
+        let payload;
+        try { payload = body ? JSON.parse(body) : {}; }
+        catch (_) { payload = { error: body || 'Invalid JSON from Yandex proxy' }; }
+        if (!response.ok) {
+          const message = payload?.message || payload?.error || ('HTTP ' + response.status);
+          const error = new Error('LadyGo Yandex ' + path + ': ' + message);
+          error.status = response.status;
+          error.code = payload?.code || payload?.error;
+          lastError = error;
+          if ([400, 401, 405, 410].includes(response.status)) throw error;
+          continue;
+        }
+        yandexResponseCache.set(cacheKey, { payload, expiresAt: Date.now() + YANDEX_CACHE_TTL_MS });
+        if (yandexResponseCache.size > 120) {
+          const firstKey = yandexResponseCache.keys().next().value;
+          if (firstKey) yandexResponseCache.delete(firstKey);
+        }
+        return payload;
+      } catch (error) {
+        lastError = error?.name === 'AbortError'
+          ? new Error('Сервис Яндекс Адресов не ответил за 6,5 секунды.')
+          : error;
+        console.warn('LadyGo Yandex proxy route failed:', base, lastError?.message || lastError);
+        if ([400, 401, 405, 410].includes(Number(error?.status))) throw error;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    }
+    throw lastError || new Error('Все серверы поиска адресов временно недоступны');
+  })();
+  yandexInFlight.set(cacheKey, request);
+  try { return await request; }
+  finally { yandexInFlight.delete(cacheKey); }
 }
 
 function normalizeGeocoderV1(item) {
@@ -248,14 +272,16 @@ async function geocode(query, options = {}) {
   try {
     const payload = await requestYandexProxy('/geocode', params);
     const matches = parseGeocoderV1(payload);
-    if (matches.length) return matches;
+    // An authoritative empty result is not a gateway failure. Do not start a
+    // second browser-side geocoder request for every reverse-geocode precision.
+    return matches;
   } catch (error) {
     proxyError = error;
     console.warn('LadyGo Yandex server geocoder unavailable; trying official browser API:', error?.message || error);
   }
 
-  // Keep the browser path functional if the server-side Geocoder key has not
-  // yet been provisioned. The site still uses only Yandex Maps services.
+  // Browser-side Yandex search is a bounded recovery path only when the
+  // server proxy actually failed, not when Yandex returned a valid empty set.
   try {
     const maps = await loadMapsApi();
     const jsOptions = {
