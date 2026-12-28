@@ -555,7 +555,7 @@ async function findAddresses(query, contextPoint) {
     facilityNumber + ' ' + facilityType,
     facilityNumber + '-я ' + facilityType
   ] : [];
-  const houseMatch = poiCanonical ? null : addressPart.match(/^(?:(?:ул\\.?|улица|пр-т|проспект|пр\\.?|пер\\.?|переулок)\\s*)?(.+?)\\s+(\\d+[а-яёa-z]?(?:\\/\\d+)?(?:\\s*(?:к\\.?|корп\\.?|стр\\.?)\\s*\\d+[а-яёa-z]?)?)$/iu);
+  const houseMatch = poiCanonical ? null : addressPart.match(/^(?:(?:ул\.?|улица|пр-т|проспект|пр\.?|пер\.?|переулок)\s*)?(.+?)\s+(\d+[а-яёa-z]?(?:\/\d+)?(?:\s*(?:к\.?|корп\.?|стр\.?)\s*\d+[а-яёa-z]?)?)$/iu);
   const canonicalStreetAddress = houseMatch
     ? 'улица ' + houseMatch[1].trim() + ', дом ' + houseMatch[2].trim()
     : '';
