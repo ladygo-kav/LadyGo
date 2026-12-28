@@ -39,8 +39,8 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('YANDEX_PROXY_BASE') && mapWeb.includes("requestYandexProxy('/geocode'") && mapWeb.includes("requestYandexProxy('/suggest'"), 'Web address lookup uses the server-side Yandex Geocoder and Geosuggest proxy');
-assert.ok(mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
-assert.ok(mapWeb.includes("const coordinates = [latitude, longitude]") && mapWeb.includes('searchCoordOrder: \'latlong\'') && mapWeb.includes('geocode(request, geocodeOptions)') && mapWeb.includes('coordorder=latlong'), 'Yandex Maps JS reverse geocoding explicitly uses latitude-longitude coordinate order');
+assert.ok(mapWeb.includes('maps.route') && mapWeb.includes('parseGeocoderV1') && mapWeb.includes('normalizeGeocoderV1'));
+assert.ok(mapWeb.includes('coordinateQuery') && mapWeb.includes("longitude.toFixed(6) + ',' + latitude.toFixed(6)") && mapWeb.includes('const coordinates = [latitude, longitude]'), 'Reverse GPS coordinates are translated to the Yandex Geocoder API longitude-latitude request order');
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('...(boundedBy ? { boundedBy } : {})') && app.includes("{ kind: 'locality', resultPageSize: 2 }") && app.includes('Address-to-coordinate geocoding is the primary path') && app.includes('lastGeocoderError') && app.includes('setAddressSearchError') && app.includes('домен ladygo-kav.ru'), 'Address search uses locality context, direct geocoding and visible API error reporting');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
@@ -48,7 +48,7 @@ assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка 
 assert.ok(read('public/sw.js').includes('ladygo-app-shell-v14'), 'Address search update invalidates the previous browser app shell cache');
 assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
 assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
-assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Yandex Geosuggest is configured as a separately enabled service');
+assert.ok(!mapWeb.includes('suggest_apikey=') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Geocoder and Geosuggest credentials are not exposed in the browser bundle');
 assert.ok(mapWeb.includes('route?.geometry') && mapWeb.includes('geometry?.getCoordinates?.()'), 'Yandex routing geometry is read from the route geometry');
 assert.ok(webPlatform.includes('navigator.geolocation') && webPlatform.includes('window.Notification'));
 assert.ok(app.includes("Platform.OS === 'web' && data.role === 'driver'"), 'Driver web sessions are rejected');
