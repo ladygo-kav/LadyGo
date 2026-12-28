@@ -103,9 +103,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.58', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000022, 'Android versionCode is higher than the previous released APK');
-assert.equal(packageJson.version, '1.17.58', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.59', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000023, 'Android versionCode is higher than the previous released APK');
+assert.equal(packageJson.version, '1.17.59', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -118,6 +118,7 @@ assert.ok(app.includes('const passengerHistoryRows = useMemo') && app.includes('
 assert.ok(app.includes("(profile?.role === 'driver'\n        ? [") && app.includes("['history','clock','История'") && app.includes("['orders','car','Поездка'") && app.includes('passengerHasActiveTrip'), 'Role navigation hides booking while a passenger trip is active');
 assert.ok(app.includes('const explicitCity = cityAtEnd ? lastPart : cityAtStart ? firstPart :') && app.includes('const looksLikeStreet = value =>'), 'Address search detects city before or after street and avoids mistaking house numbers for cities');
 assert.ok(app.includes('const variants = []') && app.includes('contextLocality') && app.includes('canonicalStreetAddress') && app.includes('yandexSearchText(searchText, searchOptions)') && app.includes('Address-to-coordinate geocoding is the primary path'), 'Address search resolves locality context and runs direct Yandex Geocoder before optional suggestions');
+assert.ok(app.includes('const poiCanonical') && app.includes('facilityNumberFirst') && app.includes("types: 'biz,geo'") && app.includes("orgAddressKind: 'house'") && app.includes("countries: 'ru'"), 'Numbered facilities such as school 12 are searched as Yandex organizations, with city context and Russian result bounds');
 assert.ok(app.includes("const addressLabel = [primary, secondaryWithoutPrimary].filter(Boolean).join(', ')") && app.includes("includeDetail: false"), 'Selected pickup and destination fields keep street first, append locality, and do not append saved-place labels');
 assert.ok(!app.includes("{item.detail || 'Кисловодск'}"), 'Address suggestions do not inject a hardcoded city when locality is missing');
 
@@ -160,7 +161,7 @@ assert.ok(app.includes('quickPlacesBlock') && app.includes('savedPlaces.slice(0,
 assert.ok(!/VPN/i.test(app), 'No VPN prompts or references remain in app UI');
 assert.ok(!app.includes('Доступность карты зависит от сети') && !app.includes('карта не загрузилась'), 'No obsolete map-network warning remains in app UI');
 assert.ok(!/vehicle_year|год выпуска/i.test(app), 'Vehicle model year is removed completely from the app UI and client data payloads');
-assert.ok(app.includes('<MapPanel pickup={pickup}') && app.includes('mapHeight={mapHeight}') && app.includes('YandexMapView') && app.includes("expandedMapHeight = Math.round(Math.min(620, Math.max(300, (Dimensions.get('window').height - 145) * 0.60)))") && !app.slice(app.indexOf("{tab === 'orders'"), app.indexOf("{tab === 'admin'")).includes('<MapPanel'), 'Passenger booking uses one enlarged native Yandex MapKit instance; status screen avoids risky native map remounts');
+assert.ok(app.includes('<MapPanel pickup={pickup}') && app.includes('mapHeight={mapHeight}') && app.includes('YandexMapView') && app.includes('mapViewportHeight * 0.78') && app.includes('gesture.dy > 18') && app.includes('Потяните вниз — открыть карту') && !app.slice(app.indexOf("{tab === 'orders'"), app.indexOf("{tab === 'admin'")).includes('<MapPanel'), 'Passenger can drag the booking sheet down to expose more map without mounting a second map on the trip screen');
 assert.ok(app.includes('title={activeOrder ? "Ваша поездка" : "История поездок"}') && app.includes('title="Уведомления"') && app.includes('title={active[0] ? "Текущая поездка" : "Панель водителя"}') && app.includes('title="Анкета водителя"') && app.includes('title="Поддержка"') && app.includes('title="Профиль"'), 'Passenger, driver and account screens use the shared screen-header system');
 assert.ok(app.includes('Linking.openSettings()') && app.includes('Избранные адреса'), 'Profile exposes real system settings and saved-place shortcuts');
 assert.ok(app.includes("tab === 'settings'") && app.includes('Notifications.getPermissionsAsync()') && app.includes('Location.getForegroundPermissionsAsync()') && app.includes('ImagePicker.getCameraPermissionsAsync()'), 'Settings screen reads actual notification, location and camera permission states');
@@ -309,8 +310,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.58', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000022, 'Android versionCode is incremented for the new in-place update');
+assert.equal(config.expo.version, '1.17.59', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000023, 'Android versionCode is incremented for the new in-place update');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -363,11 +364,11 @@ assert.ok(app.includes("supabase.auth?.storageKey") && app.includes("authStorage
 assert.ok(app.includes("window.location.replace(window.location.pathname + window.location.search)"), 'Web logout reloads the app only after confirming the session is absent');
 
 assert.ok(app.includes('mapLoadError') && app.includes('onMapError='), 'Map initialization errors reach the shared passenger UI');
-assert.ok(app.includes("Math.max(300, (Dimensions.get('window').height - 145) * 0.60)") && app.includes('collapsed ? 124'), 'Passenger map starts at the enlarged responsive height and can expand');
+assert.ok(app.includes('mapViewportHeight * 0.60') && app.includes('mapViewportHeight * 0.78') && app.includes('collapsed ? 124') && app.includes('gesture.dy > 18') && app.includes('Потяните вниз — открыть карту'), 'Passenger can move the route sheet down to expand the map up to 78 percent of the viewport and collapse it again');
 assert.ok(app.includes("paddingTop:14,paddingBottom:30,gap:16,flexGrow:1") && !app.includes("borderTopColor:'#E8EEE9',gap:7}"), 'Booking action is scrollable inside the route sheet rather than fixed over address fields');
 assert.ok(app.includes('Заказать поездку') && app.includes('Укажите маршрут для расчёта'), 'Order CTA remains available at the end of the scrollable booking sheet');
 
-assert.ok(app.includes("const ADDRESS_UNRESOLVED_LABEL = 'Адрес рядом не определён") && app.includes('yandexSearchPoint') && app.includes('reverseGeocodeAddress(point)'), 'Location reverse geocoding prefers named Yandex results instead of replacing the address with raw coordinates');
+assert.ok(app.includes("const ADDRESS_UNRESOLVED_LABEL = 'Адрес рядом не определён") && app.includes('yandexSearchPoint') && app.includes('const detailed = rows.find') && app.includes('formatStreetFirstAddress(detailed)'), 'GPS reverse geocoding selects a street/house result and refuses to show a city-only value as an address');
 
 const androidBuildWorkflowCheck = readFileSync(new URL('../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
 assert.ok(androidBuildWorkflowCheck.includes("github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'"), 'Android APK build runs for every main-branch push and manual dispatch, including squash merges');
