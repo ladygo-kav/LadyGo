@@ -131,10 +131,14 @@ const fetchWithTimeout = async (input, init = {}) => {
       }
       const gatewayHtmlResponse = (isAuthExchange || isSafeRead)
         && (responseContentType.includes('text/html') || htmlBodyResponse);
-      const routeFallback = retryable && (response.status === 403 || response.status === 404);
+      // A JSON 401/403/404 can be a real application/auth/RLS response.
+      // Never send an authenticated request to another backend just because
+      // the active backend correctly denied access or reported a missing RPC.
+      // Only gateway HTML and transient infrastructure failures are failover
+      // signals; this preserves the original Supabase authorization response.
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      const shouldFailOver = gatewayHtmlResponse || routeFallback
+      const shouldFailOver = gatewayHtmlResponse
         || (retryable && retryableTransientResponse);
       if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
