@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const indexPath = process.argv[2] || 'dist/index.html';
 const workerBase = 'https://ladygo-kav.ru/api/app-static';
+const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const buildTag = encodeURIComponent(String(packageJson.version || 'dev'));
 let html = readFileSync(indexPath, 'utf8');
 
 const scriptPattern = /<script\s+src="([^"]*\/_expo\/static\/js\/web\/[^"]+\.js)"\s+defer><\/script>/;
@@ -33,8 +35,18 @@ const loader = `<script id="ladygo-bundle-loader" data-bundle-path="${bundlePath
 (function () {
   var workerBase = '${workerBase}';
   var bundlePath = '${bundlePath}';
-  var sources = [workerBase + bundlePath, 'https://ladygo-api.nasral08-16.workers.dev/app-static' + bundlePath, bundlePath];
+  var bundleUrl = bundlePath + '?ladygo_build=${buildTag}';
+  var sources = [workerBase + bundleUrl, 'https://ladygo-api.nasral08-16.workers.dev/app-static' + bundleUrl, bundleUrl];
   var root = document.getElementById('root');
+
+  // Refresh an older installed service worker before loading the current bundle.
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function (registrations) {
+      registrations.forEach(function (registration) {
+        registration.update().catch(function () {});
+      });
+    }).catch(function () {});
+  }
 
   function showFailure() {
     if (!root || !document.getElementById('ladygo-boot')) return;
