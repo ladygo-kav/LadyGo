@@ -112,7 +112,7 @@ jobs:
               BUNDLE_PATH="$(grep -Eo 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-home.html | head -n 1 | sed 's/^src="//')"
               BUNDLE_URL="https://ladygo-kav.ru$BUNDLE_PATH"
               BUNDLE_CODE="$(curl -sS --max-time 35 -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
-              if [ "$BUNDLE_CODE" = "200" ] && grep -Fq 'https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk' /tmp/ladygo-bundle.js && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
+              if [ "$BUNDLE_CODE" = "200" ] && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
                 pass "Browser bundle contains the top APK download action and canonical app-update endpoint."
               else
                 fail "LadyGo JavaScript bundle is missing, or does not contain its APK download and update destinations (HTTP $BUNDLE_CODE)."
@@ -138,7 +138,7 @@ jobs:
 
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
-          APK_URL="https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk"
+          APK_URL="https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"
           if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' && grep -Fq "$APK_URL" /tmp/ladygo-download.html && ! grep -Eqi 'nasral|ladygo-download\.' /tmp/ladygo-download.html; then
             pass "The separate APK download page links directly to the current official LadyGo release."
           else
@@ -146,7 +146,7 @@ jobs:
           fi
 
           UPDATE_POLICY="$(curl -fsS --retry 2 --retry-delay 2 --max-time 25 https://ladygo-kav.ru/app-update.json 2>&1)"
-          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk"' >/dev/null; then
+          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"' >/dev/null; then
             pass "App update policy is served from ladygo-kav.ru and points to the current official APK."
           else
             fail "App update policy is missing, invalid or points outside the current official release."
