@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
-          API_BASES=("https://api-gateway.ladygo-kav.ru" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
+          API_BASES=("https://ladygo-edge-router.nasral08-16.workers.dev/api" "https://api-gateway.ladygo-kav.ru" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
           ACTIVE_API_BASE=""
           for candidate in "${API_BASES[@]}"; do
             HEALTH_STATUS="$(curl -sS --max-time 8 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$candidate/healthz" 2>/dev/null || true)"
@@ -79,6 +79,15 @@ jobs:
             exit 1
           fi
           echo "Supabase Auth, Yandex Geocoder, reverse GPS and Geosuggest passed."
+          ROUTER_HOME="/tmp/ladygo-router-home.html"
+          ROUTER_HOME_STATUS="$(curl -sS --max-time 10 -o "$ROUTER_HOME" -w '%{http_code}' "https://ladygo-edge-router.nasral08-16.workers.dev/" 2>/dev/null || true)"
+          echo "LadyGo Pages through edge router: HTTP ${ROUTER_HOME_STATUS:-no response}"
+          if [ "$ROUTER_HOME_STATUS" != "200" ] || ! grep -Fq '<title>LadyGo' "$ROUTER_HOME"; then
+            echo "The edge router did not return the LadyGo Pages home page."
+            head -c 1000 "$ROUTER_HOME" 2>/dev/null || true
+            exit 1
+          fi
+          echo "LadyGo Pages proxy passed through the new edge router."
 
       - name: Check GitHub Pages domain and official APK download
         id: check
