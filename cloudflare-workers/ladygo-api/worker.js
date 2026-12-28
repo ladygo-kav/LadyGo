@@ -26,15 +26,6 @@ async function proxyAppStatic(request, incoming, ctx) {
     return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
   }
 
-  const cacheKey = new Request(incoming.origin + incoming.pathname);
-  const edgeCache = typeof caches !== "undefined" ? caches.default : null;
-  if (request.method === "GET" && edgeCache) {
-    try {
-      const cached = await edgeCache.match(cacheKey);
-      if (cached) return cached;
-    } catch {}
-  }
-
   let upstream;
   try {
     upstream = await fetch(APP_STATIC_UPSTREAM + assetPath, {
@@ -84,9 +75,6 @@ async function proxyAppStatic(request, incoming, ctx) {
     status: 200,
     headers
   });
-  if (request.method === "GET" && edgeCache) {
-    try { ctx?.waitUntil?.(edgeCache.put(cacheKey, response.clone())); } catch {}
-  }
   return response;
 }
 
@@ -190,12 +178,12 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
-    return handle(request, env, ctx);
+  async fetch(request, env) {
+    return handle(request, env);
   }
 };
 
-async function handle(request, env, ctx) {
+async function handle(request, env) {
   const incoming = new URL(request.url);
   const origin = request.headers.get("origin");
   const corsHeaders = cors(origin);
