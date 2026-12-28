@@ -98,6 +98,10 @@ try {
   ladyGoLocationTaskInFlight = true;
   ladyGoLocationTaskLastStartedAt = now;
   try {
+    // Background location tasks may outlive logout or a token reset. Never
+    // call an authenticated driver RPC from a signed-out/headless context.
+    const { data: authState, error: authStateError } = await supabase.auth.getSession();
+    if (authStateError || !authState?.session?.user?.id) return;
     const { error: heartbeatError } = await supabase.rpc('ladygo_driver_heartbeat', {
       p_is_online: true, p_latitude: coords.latitude, p_longitude: coords.longitude,
       p_heading: Number.isFinite(coords.heading) ? coords.heading : null
@@ -1931,9 +1935,16 @@ export default function LadyGoApp() {
         .catch(() => {});
       // PostgREST RPC builders are thenable, but are not guaranteed to expose .catch().
       // Wrap the request in a native Promise so unmount cleanup never throws during React's effect teardown.
-      void Promise.resolve().then(() => supabase.rpc('ladygo_driver_heartbeat', {
-        p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null
-      })).catch(() => {});
+      void Promise.resolve().then(async () => {
+        const { data: currentAuth, error: currentAuthError } = await supabase.auth.getSession();
+        if (currentAuthError || currentAuth?.session?.user?.id !== session?.user?.id) return;
+        const { error } = await supabase.rpc('ladygo_driver_heartbeat', {
+          p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null
+        });
+        if (error) console.warn('LadyGo driver heartbeat cleanup failed:', error.message);
+      }).catch(error => {
+        console.warn('LadyGo driver heartbeat cleanup failed:', error?.message || error);
+      });
     };
   }, [profile?.role, session?.user?.id, driverOnline]);
 
