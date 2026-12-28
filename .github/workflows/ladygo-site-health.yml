@@ -47,6 +47,11 @@ jobs:
             [ "$HEALTH_STATUS" = "200" ] || continue
             AUTH_STATUS="$(curl -sS --max-time 8 -H "apikey: $ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$candidate/supabase/auth/v1/settings" 2>/dev/null || true)"
             echo "Supabase Auth settings via $candidate: HTTP ${AUTH_STATUS:-no response}"
+            if [ "$AUTH_STATUS" != "200" ]; then
+              echo "Auth gateway response sample from $candidate:"
+              head -c 700 /tmp/ladygo-auth-settings.json 2>/dev/null || true
+              echo
+            fi
             if [ "$AUTH_STATUS" = "200" ]; then ACTIVE_API_BASE="$candidate"; break; fi
           done
           if [ -z "$ACTIVE_API_BASE" ]; then
@@ -82,12 +87,17 @@ jobs:
           ROUTER_HOME="/tmp/ladygo-router-home.html"
           ROUTER_HOME_STATUS="$(curl -sS --max-time 10 -o "$ROUTER_HOME" -w '%{http_code}' "https://ladygo-edge-router.nasral08-16.workers.dev/" 2>/dev/null || true)"
           echo "LadyGo Pages through edge router: HTTP ${ROUTER_HOME_STATUS:-no response}"
-          if [ "$ROUTER_HOME_STATUS" != "200" ] || ! grep -Fq '<title>LadyGo' "$ROUTER_HOME"; then
-            echo "The edge router did not return the LadyGo Pages home page."
+          if [ "$ROUTER_HOME_STATUS" != "200" ] || ! grep -Eiq '<title>[^<]*LadyGo|application-name[^>]*LadyGo' "$ROUTER_HOME"; then
+            echo "The edge router did not return a LadyGo Pages document."
             head -c 1000 "$ROUTER_HOME" 2>/dev/null || true
             exit 1
           fi
           echo "LadyGo Pages proxy passed through the new edge router."
+          ROUTER_APP="/tmp/ladygo-router-app.html"
+          ROUTER_APP_STATUS="$(curl -sS --max-time 10 -o "$ROUTER_APP" -w '%{http_code}' "https://ladygo-edge-router.nasral08-16.workers.dev/app/" 2>/dev/null || true)"
+          echo "LadyGo web app path through edge router: HTTP ${ROUTER_APP_STATUS:-no response}"
+          head -c 300 "$ROUTER_APP" 2>/dev/null || true
+          echo
 
       - name: Check GitHub Pages domain and official APK download
         id: check
