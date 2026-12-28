@@ -6,6 +6,88 @@ const ALLOWED_ORIGINS = new Set(["https://ladygo.pages.dev", "https://ladygo-kav
 const YANDEX_GEOCODER_URL = "https://geocode-maps.yandex.ru/v1/";
 const YANDEX_SUGGEST_URL = "https://suggest-maps.yandex.ru/v1/suggest";
 
+const APP_STATIC_PREFIX = "/app-static/";
+const APP_STATIC_UPSTREAM = "https://raw.githubusercontent.com/ladygo-kav/LadyGo/main/";
+
+async function proxyAppStatic(request, incoming, ctx) {
+  if (!["GET", "HEAD"].includes(request.method)) {
+    return new Response("Method not allowed", { status: 405, headers: { "cache-control": "no-store" } });
+  }
+
+  let assetPath;
+  try {
+    assetPath = decodeURIComponent(incoming.pathname.slice(APP_STATIC_PREFIX.length));
+  } catch {
+    return new Response("Invalid asset path", { status: 400, headers: { "cache-control": "no-store" } });
+  }
+  if (!assetPath.startsWith("_expo/static/")
+    || assetPath.split("/").some(part => !part || part === "." || part === "..")
+    || !/^[A-Za-z0-9._/-]+$/.test(assetPath)) {
+    return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  }
+
+  const cacheKey = new Request(incoming.origin + incoming.pathname);
+  const edgeCache = typeof caches !== "undefined" ? caches.default : null;
+  if (request.method === "GET" && edgeCache) {
+    try {
+      const cached = await edgeCache.match(cacheKey);
+      if (cached) return cached;
+    } catch {}
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(APP_STATIC_UPSTREAM + assetPath, {
+      method: request.method,
+      headers: { "accept": "*/*" }
+    });
+  } catch {
+    return new Response("LadyGo app asset is temporarily unavailable", {
+      status: 502,
+      headers: { "cache-control": "no-store", "retry-after": "5" }
+    });
+  }
+
+  if (!upstream.ok) {
+    return new Response(request.method === "HEAD" ? null : await upstream.text(), {
+      status: upstream.status,
+      headers: { "cache-control": "no-store" }
+    });
+  }
+
+  const extension = assetPath.split(".").pop().toLowerCase();
+  const contentTypes = {
+    js: "application/javascript; charset=utf-8",
+    css: "text/css; charset=utf-8",
+    map: "application/json; charset=utf-8",
+    png: "image/png",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    webp: "image/webp",
+    svg: "image/svg+xml",
+    woff: "font/woff",
+    woff2: "font/woff2",
+    ttf: "font/ttf",
+    otf: "font/otf"
+  };
+  const headers = new Headers(upstream.headers);
+  headers.set("content-type", contentTypes[extension] || headers.get("content-type") || "application/octet-stream");
+  headers.set("cache-control", "public, max-age=31536000, s-maxage=31536000, immutable");
+  headers.set("access-control-allow-origin", "*");
+  headers.set("x-content-type-options", "nosniff");
+  headers.delete("content-encoding");
+  headers.delete("content-length");
+
+  const response = new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: 200,
+    headers
+  });
+  if (request.method === "GET" && edgeCache) {
+    try { ctx?.waitUntil?.(edgeCache.put(cacheKey, response.clone())); } catch {}
+  }
+  return response;
+}
+
 function cors(origin) {
   const headers = {
     "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -107,11 +189,11 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
 
 export default {
   async fetch(request, env) {
-    return handle(request, env);
+    return handle(request, env, ctx);
   }
 };
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const incoming = new URL(request.url);
   const origin = request.headers.get("origin");
   const corsHeaders = cors(origin);
@@ -126,6 +208,7 @@ async function handle(request, env) {
   if (incoming.pathname === "/healthz") {
     return new Response("ok", { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
   }
+  if (incoming.pathname.startsWith(APP_STATIC_PREFIX)) return proxyAppStatic(request, incoming, ctx);
   if (incoming.pathname === "/yandex/geocode") return proxyYandex(request, incoming, env, corsHeaders, "geocode");
   if (incoming.pathname === "/yandex/suggest") return proxyYandex(request, incoming, env, corsHeaders, "suggest");
   if (incoming.pathname === PREFIX || incoming.pathname === PREFIX + "/") return new Response("LadyGo API gateway");
