@@ -83,6 +83,65 @@ async function openLadyGoNavigator(order, currentLocation) {
 // A slow mobile connection must never create overlapping background GPS requests.
 let ladyGoLocationTaskInFlight = false;
 let ladyGoLocationTaskLastStartedAt = 0;
+
+function isLadyGoAuthFailure(error) {
+  const status = Number(error?.status || error?.statusCode || error?.context?.status || 0);
+  const code = String(error?.code || '').toUpperCase();
+  const message = String(error?.message || '').toLowerCase();
+  return status === 401 || code === 'PGRST301'
+    || /jwt expired|invalid jwt|missing authorization|permission denied for function ladygo_driver_heartbeat|only verified drivers can change availability/.test(message);
+}
+
+async function getValidLadyGoSession(expectedUserId = null) {
+  if (!supabase) return null;
+  try {
+    const current = await supabase.auth.getSession();
+    if (current.error) return null;
+    let active = current.data?.session || null;
+    if (!active?.user?.id || (expectedUserId && active.user.id !== expectedUserId)) return null;
+    const expiresAt = Number(active.expires_at || 0) * 1000;
+    if (!active.access_token || (expiresAt > 0 && expiresAt <= Date.now() + 60000)) {
+      const refreshed = await supabase.auth.refreshSession();
+      if (refreshed.error) return null;
+      active = refreshed.data?.session || null;
+    }
+    if (!active?.access_token || !active?.user?.id
+      || (expectedUserId && active.user.id !== expectedUserId)) return null;
+    return active;
+  } catch (error) {
+    console.warn('LadyGo background auth session check failed:', error?.message || error);
+    return null;
+  }
+}
+
+async function stopLadyGoBackgroundLocationTask() {
+  try {
+    if (await Location.hasStartedLocationUpdatesAsync(LADYGO_DRIVER_LOCATION_TASK)) {
+      await Location.stopLocationUpdatesAsync(LADYGO_DRIVER_LOCATION_TASK);
+    }
+  } catch (error) {
+    console.warn('LadyGo could not stop stale background GPS task:', error?.message || error);
+  }
+}
+
+async function sendLadyGoDriverHeartbeat(expectedUserId, payload) {
+  const active = await getValidLadyGoSession(expectedUserId);
+  if (!active) return { error: new Error('LadyGo session is unavailable for background GPS.') };
+  let result = await supabase.rpc('ladygo_driver_heartbeat', payload);
+  if (!result.error) return result;
+  // A single refresh-and-retry covers a token that expired between the check
+  // and the RPC. Never loop or retry a forbidden business action.
+  if (Number(result.error.status || result.error.statusCode || 0) === 401
+    || String(result.error.code || '').toUpperCase() === 'PGRST301') {
+    const refreshed = await supabase.auth.refreshSession();
+    const nextSession = refreshed.data?.session;
+    if (!refreshed.error && nextSession?.user?.id === expectedUserId && nextSession?.access_token) {
+      result = await supabase.rpc('ladygo_driver_heartbeat', payload);
+    }
+  }
+  return result;
+}
+
 try {
   TaskManager.defineTask(LADYGO_DRIVER_LOCATION_TASK, async ({ data, error }) => {
   if (error) {
@@ -100,13 +159,30 @@ try {
   try {
     // Background location tasks may outlive logout or a token reset. Never
     // call an authenticated driver RPC from a signed-out/headless context.
-    const { data: authState, error: authStateError } = await supabase.auth.getSession();
-    if (authStateError || !authState?.session?.user?.id) return;
-    const { error: heartbeatError } = await supabase.rpc('ladygo_driver_heartbeat', {
+    const activeSession = await getValidLadyGoSession();
+    if (!activeSession) {
+      await stopLadyGoBackgroundLocationTask();
+      return;
+    }
+    const { data: ownProfile, error: profileError } = await supabase.from('profiles')
+      .select('role').eq('id', activeSession.user.id).maybeSingle();
+    if (profileError) {
+      if (isLadyGoAuthFailure(profileError)) await stopLadyGoBackgroundLocationTask();
+      else console.warn('LadyGo background driver profile check failed:', profileError.message || profileError);
+      return;
+    }
+    if (ownProfile?.role !== 'driver') {
+      await stopLadyGoBackgroundLocationTask();
+      return;
+    }
+    const { error: heartbeatError } = await sendLadyGoDriverHeartbeat(activeSession.user.id, {
       p_is_online: true, p_latitude: coords.latitude, p_longitude: coords.longitude,
       p_heading: Number.isFinite(coords.heading) ? coords.heading : null
     });
-    if (heartbeatError) throw heartbeatError;
+    if (heartbeatError) {
+      console.warn('LadyGo background GPS heartbeat failed:', heartbeatError?.message || heartbeatError);
+      if (isLadyGoAuthFailure(heartbeatError)) await stopLadyGoBackgroundLocationTask();
+    }
   } catch (taskError) {
     console.warn('LadyGo background GPS heartbeat failed:', taskError?.message || taskError);
   } finally {
@@ -388,7 +464,8 @@ async function unwrapFunctionError(error) {
     const status = Number(response.status);
     if (status === 429) return new Error('Слишком много запросов к расчёту. Подожди немного и повтори.');
     if (status >= 500) return new Error('Сервис расчёта стоимости временно недоступен (HTTP ' + status + ').');
-    if (status === 401 || status === 403) return new Error('Сессия истекла или недостаточно прав для расчёта. Перезайди в аккаунт.');
+    if (status === 401) return new Error('Сессия авторизации расчёта истекла (HTTP 401). Обнови вход и повтори расчёт.');
+    if (status === 403) return new Error('Шлюз или сервер расчёта отклонил запрос (HTTP 403). Повтори расчёт; причина будет записана в журнале.');
     if (status >= 400) return new Error('Сервер расчёта отклонил запрос (HTTP ' + status + '). Проверь адреса и выбранный тариф.');
   }
   if (error?.name === 'FunctionsRelayError') return new Error('Не удалось связаться с сервером расчёта. Проверь соединение и повтори попытку.');
@@ -2097,16 +2174,28 @@ export default function LadyGoApp() {
           if (!alive) return;
           // Location callbacks can fire after an auth token expires or the user signs out.
           // Re-check the active session immediately before every authenticated heartbeat.
-          const { data: authState, error: authError } = await supabase.auth.getSession();
-          if (!alive || authError || authState?.session?.user?.id !== session?.user?.id) return;
+          const activeSession = await getValidLadyGoSession(session?.user?.id);
+          if (!alive || !activeSession) {
+            watch?.remove?.();
+            await stopLadyGoBackgroundLocationTask();
+            if (alive) setDriverOnline(false);
+            return;
+          }
           setDriverLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading });
-          const { error } = await supabase.rpc('ladygo_driver_heartbeat', {
+          const { error } = await sendLadyGoDriverHeartbeat(session.user.id, {
             p_is_online: true,
             p_latitude: position.coords.latitude,
             p_longitude: position.coords.longitude,
             p_heading: position.coords.heading
           });
-          if (error) console.warn('LadyGo GPS heartbeat failed:', error.message);
+          if (error) {
+            console.warn('LadyGo GPS heartbeat failed:', error.message || error);
+            if (isLadyGoAuthFailure(error)) {
+              watch?.remove?.();
+              await stopLadyGoBackgroundLocationTask();
+              if (alive) setDriverOnline(false);
+            }
+          }
         });
       }
     })().catch(error => console.warn('LadyGo GPS watcher failed:', error?.message));
@@ -2119,9 +2208,9 @@ export default function LadyGoApp() {
       // PostgREST RPC builders are thenable, but are not guaranteed to expose .catch().
       // Wrap the request in a native Promise so unmount cleanup never throws during React's effect teardown.
       void Promise.resolve().then(async () => {
-        const { data: currentAuth, error: currentAuthError } = await supabase.auth.getSession();
-        if (currentAuthError || currentAuth?.session?.user?.id !== session?.user?.id) return;
-        const { error } = await supabase.rpc('ladygo_driver_heartbeat', {
+        const currentAuth = await getValidLadyGoSession(session?.user?.id);
+        if (!currentAuth) return;
+        const { error } = await sendLadyGoDriverHeartbeat(session.user.id, {
           p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null
         });
         if (error) console.warn('LadyGo driver heartbeat cleanup failed:', error.message);
@@ -3850,6 +3939,16 @@ export default function LadyGoApp() {
     ]);
   };
 
+  const quoteInputKey = JSON.stringify({
+    pickup: pickup ? [Number(pickup.latitude), Number(pickup.longitude)] : null,
+    destination: destination ? [Number(destination.latitude), Number(destination.longitude)] : null,
+    stops: destinationStops.map(stop => ({
+      point: stop?.point ? [Number(stop.point.latitude), Number(stop.point.longitude)] : null,
+      address: String(stop?.address || '')
+    })),
+    tariff
+  });
+
   useEffect(() => {
     let alive = true;
     const getQuote = async () => {
@@ -3885,19 +3984,30 @@ export default function LadyGoApp() {
           setQuoteError('Не удалось получить точный автомобильный маршрут. Заказ по приблизительной цене недоступен.');
         }
       } catch (error) {
-        console.warn('LadyGo Yandex route quote failed:', error?.message || error);
+        console.warn('LadyGo price quote request failed:', {
+          message: error?.message || String(error),
+          status: Number(error?.context?.status || error?.status || 0),
+          code: error?.code || '',
+          name: error?.name || ''
+        });
         const detailedError = await unwrapFunctionError(error);
         if (alive) {
           setQuote(null);
           setRoute([]);
           setRouteInfo(null);
-          setQuoteError(translateError(detailedError));
+          const rawQuoteError = String(detailedError?.message || detailedError || '');
+          setQuoteError(/permission denied|not allowed|forbidden|invalid jwt|jwt expired/i.test(rawQuoteError)
+            ? 'Сервер расчёта: ' + rawQuoteError.slice(0, 220)
+            : translateError(detailedError));
         }
       }
     };
-    getQuote();
-    return () => { alive = false; };
-  }, [pickup, destination, destinationStops, tariff, quoteRefresh]);
+    const quoteTimer = setTimeout(() => { void getQuote(); }, 450);
+    return () => {
+      alive = false;
+      clearTimeout(quoteTimer);
+    };
+  }, [quoteInputKey, quoteRefresh]);
 
   const createOrder = async () => {
     if (profile?.role !== 'passenger' || profile?.is_super_admin) {
