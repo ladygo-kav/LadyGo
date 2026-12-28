@@ -215,8 +215,8 @@ assert.ok(app.includes('contentContainerStyle={st.adminTabs}') && app.includes('
 assert.ok(app.includes('showsHorizontalScrollIndicator={false}') && app.includes('width:136') && app.includes('minHeight:112'), 'Passenger tariffs use a horizontally scrollable selection row with compact cards on narrow phones');
 assert.ok(!app.includes("from('demo_orders')") && !app.includes('ТЕСТОВАЯ КАРТОЧКА ВОДИТЕЛЯ'), 'Production passenger/admin history does not show demo orders or simulated drivers');
 assert.ok(app.includes('tg: @acyma'), 'About/footer includes the requested author credit');
-assert.ok(app.includes('yandexSuggest') && app.includes('suggestWords: false') && app.includes('boundedBy ? { boundedBy }') && !app.includes('userPosition: { latitude: Number(origin.latitude)'), 'Address suggestions use Yandex and only soft-rank near the selected route point');
-assert.ok(app.includes("types: ['geo']") && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Yandex search returns addresses outside the current GPS city without a hard radius cutoff');
+assert.ok(app.includes('yandexSuggest(searchText, { resultPageSize: 8') && app.includes('boundedBy ? { boundedBy }') && !app.includes('userPosition: { latitude: Number(origin.latitude)'), 'Address suggestions use Yandex and only soft-rank near the selected route point');
+assert.ok(app.includes('const variants = []') && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Yandex address search returns addresses outside the current GPS city without a hard radius cutoff');
 assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSearchPoint') && !app.includes('Location.reverseGeocodeAsync('), 'GPS reverse geocoding uses Yandex MapKit only');
 assert.ok(!app.includes('Location.geocodeAsync(') && app.includes('yandexSearchText'), 'Forward address search uses Yandex MapKit search only and returns an empty result on failure');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points remain usable to calculate and submit a route when reverse geocoding has no building name');
