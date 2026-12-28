@@ -1408,43 +1408,86 @@ export default function LadyGoApp() {
   };
 
   const loadProfile = useCallback(async u => {
-    if (!u || !supabase) return;
+    if (!u || !supabase) return null;
     const requestSequence = ++profileLoadSequenceRef.current;
-    try {
-      const { data, error } = await supabase.from('profiles').select('*').eq('id', u.id).maybeSingle();
-      if (error) throw error;
-      if (profileLoadSequenceRef.current !== requestSequence) return;
-      if (!data) {
-        // Do not silently downgrade an existing admin/driver profile when a
-        // transient read fails or when the profile row is temporarily missing.
-        const existingProfile = profileRef.current?.id === u.id ? profileRef.current : null;
-        const fallbackProfile = existingProfile || { id: u.id, email: u.email, role: 'passenger' };
-        profileRef.current = fallbackProfile;
-        setProfile(current => current?.id === u.id ? current : fallbackProfile);
-        setPhone(u.user_metadata?.phone || '');
-        setProfileLoadError('');
-        return;
+    let lastError = null;
+    let data = null;
+
+    // Auth can succeed while the first profile read races session persistence or
+    // a gateway transition. Retry the same authenticated read before showing a
+    // fatal screen; do not create or downgrade an existing user's profile.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        const result = await supabase.from('profiles').select('*').eq('id', u.id).maybeSingle();
+        if (result.error) throw result.error;
+        data = result.data;
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
       }
-      if (Platform.OS === 'web' && data.role === 'driver' && !data.is_super_admin) {
-        setWebAccessMessage('Водительский кабинет доступен только в мобильном приложении LadyGo. На сайте работают пассажирский кабинет и панель администратора.');
-        await supabase.auth.signOut();
-        return;
-      }
-      profileRef.current = data;
-      setProfile(data);
-      setPhone(data.phone || u.user_metadata?.phone || '');
-      setProfileLoadError('');
-      setWebAccessMessage('');
-    } catch (error) {
-      if (profileLoadSequenceRef.current === requestSequence && profileRef.current?.id !== u.id) {
-        setProfileLoadError('Не удалось загрузить профиль. Проверьте подключение и повторите попытку.');
-      } else if (profileRef.current?.id === u.id) {
-        // A background refresh must never replace a successfully opened workspace
-        // with the fatal profile screen. Keep the last known good profile.
-        setProfileLoadError('');
-      }
-      throw error;
     }
+
+    if (profileLoadSequenceRef.current !== requestSequence) {
+      return profileRef.current?.id === u.id ? profileRef.current : null;
+    }
+    if (lastError) {
+      const knownProfile = profileRef.current?.id === u.id ? profileRef.current : null;
+      if (knownProfile) {
+        setProfile(knownProfile);
+        setProfileLoadError('');
+        return knownProfile;
+      }
+      setProfileLoadError('Не удалось загрузить профиль. Проверьте подключение и повторите попытку.');
+      throw lastError;
+    }
+
+    if (!data) {
+      // The Auth account may predate the profiles trigger. Repair only the
+      // missing row for the authenticated user through the secured own-profile
+      // upsert; never change an existing role or administrator flag.
+      const existingProfile = profileRef.current?.id === u.id ? profileRef.current : null;
+      if (existingProfile) {
+        setProfile(existingProfile);
+        setProfileLoadError('');
+        return existingProfile;
+      }
+      const newProfile = {
+        id: u.id,
+        email: u.email || '',
+        phone: u.user_metadata?.phone || '',
+        role: 'passenger'
+      };
+      const { data: inserted, error: insertError } = await supabase
+        .from('profiles')
+        .upsert(newProfile, { onConflict: 'id', ignoreDuplicates: true })
+        .select('*')
+        .maybeSingle();
+      if (insertError) {
+        // If a concurrent trigger created the row, read it instead of failing.
+        const reread = await supabase.from('profiles').select('*').eq('id', u.id).maybeSingle();
+        if (reread.error || !reread.data) throw insertError;
+        data = reread.data;
+      } else {
+        data = inserted || newProfile;
+      }
+    }
+
+    if (profileLoadSequenceRef.current !== requestSequence) {
+      return profileRef.current?.id === u.id ? profileRef.current : null;
+    }
+    if (Platform.OS === 'web' && data.role === 'driver' && !data.is_super_admin) {
+      setWebAccessMessage('Водительский кабинет доступен только в мобильном приложении LadyGo. На сайте работают пассажирский кабинет и панель администратора.');
+      await supabase.auth.signOut();
+      return null;
+    }
+    profileRef.current = data;
+    setProfile(data);
+    setPhone(data.phone || u.user_metadata?.phone || '');
+    setProfileLoadError('');
+    setWebAccessMessage('');
+    return data;
   }, []);
 
   // Keep the signed-in workspace in sync with admin role changes. Realtime is
