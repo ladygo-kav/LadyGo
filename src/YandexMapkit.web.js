@@ -139,9 +139,7 @@ function normalizeGeocoderFeature(feature) {
 }
 
 const YANDEX_PROXY_BASES = [
-  'https://api.ladygo-kav.ru/yandex',
-  'https://ladygo-api.nasral08-16.workers.dev/yandex',
-  'https://ladygo-kav.ru/api/yandex'
+  'https://ladygo-api.nasral08-16.workers.dev/yandex'
 ];
 
 async function requestYandexProxy(path, params) {
