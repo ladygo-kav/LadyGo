@@ -460,18 +460,29 @@ async function withLocationTimeout(promise, timeoutMessage, timeoutMs = 5500) {
 }
 
 function formatStreetFirstAddress(result) {
-  const streetOrPlace = String(result?.name || '').trim();
   const fullAddress = String(result?.formattedAddress || '').trim();
+  const streetPattern = /(?:^|\s)(?:ул\.?|улица|проспект|пр-т|пер\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\.?|корпус|корп\.?|строение|стр\.?)(?:\s|$)/i;
+  const parts = fullAddress.split(',').map(part => part.trim()).filter(Boolean);
+  const streetIndex = parts.findIndex(part => streetPattern.test(part));
+  if (streetIndex >= 0) {
+    const streetPart = parts[streetIndex];
+    const houseIndex = parts.findIndex((part, index) => index !== streetIndex
+      && /^(?:(?:дом|д\.?|№)\s*)?\d+[а-яёa-z]?(?:\/\d+)?(?:\s*(?:к\.?|корп\.?|стр\.?)\s*\d+[а-яёa-z]?)?$/iu.test(part));
+    const ordered = [streetPart];
+    if (houseIndex >= 0) ordered.push(parts[houseIndex]);
+    parts.forEach((part, index) => {
+      if (index !== streetIndex && index !== houseIndex) ordered.push(part);
+    });
+    return ordered.join(', ');
+  }
+
+  const streetOrPlace = String(result?.name || '').trim();
   if (!streetOrPlace) return fullAddress;
   if (!fullAddress || streetOrPlace.toLocaleLowerCase() === fullAddress.toLocaleLowerCase()) return streetOrPlace;
-  const lowerFull = fullAddress.toLocaleLowerCase();
-  const lowerPrimary = streetOrPlace.toLocaleLowerCase();
-  const exactIndex = lowerFull.indexOf(lowerPrimary);
-  const remainder = exactIndex >= 0
-    ? (fullAddress.slice(0, exactIndex) + fullAddress.slice(exactIndex + streetOrPlace.length)).replace(/^[,\s]+|[,\s]+$/g, '').trim()
-    : fullAddress;
-  return remainder ? streetOrPlace + ', ' + remainder : streetOrPlace;
+  if (streetPattern.test(streetOrPlace)) return streetOrPlace + ', ' + fullAddress;
+  return fullAddress;
 }
+
 
 const ADDRESS_UNRESOLVED_LABEL = 'Адрес рядом не определён — уточните точку на карте';
 
@@ -480,22 +491,29 @@ async function reverseGeocodeAddress(point) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return ADDRESS_UNRESOLVED_LABEL;
   try {
-    // The web adapter tries house → street → locality, so a nearby building
-    // address is preferred over a generic map pin or city-only result.
+    // Prefer a real street/house result. A locality-only result is not an
+    // address and must never replace the pickup field with only a city.
     const results = await withLocationTimeout(
-      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 5 }),
+      yandexSearchPoint({ latitude, longitude }, { resultPageSize: 8 }),
       'Yandex reverse geocoding timed out',
-      9000
+      10000
     );
-    for (const result of Array.isArray(results) ? results : []) {
-      const address = formatStreetFirstAddress(result);
-      if (address) return address;
+    const rows = Array.isArray(results) ? results : [];
+    const detailPattern = /(?:ул\.?|улица|проспект|пр-т|пер\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\.?|корпус|корп\.?|строение|стр\.?)/i;
+    const detailed = rows.find(result => {
+      const value = String(result?.formattedAddress || result?.name || '').trim();
+      return detailPattern.test(value) || /(?:^|[,\s])\d+[а-яёa-z]?(?:\/\d+)?(?:$|[,\s])/iu.test(value);
+    });
+    if (detailed) {
+      const address = formatStreetFirstAddress(detailed);
+      if (address && !/^г\.?\s*[^,]+$/i.test(address)) return address;
     }
   } catch (error) {
     console.warn('LadyGo Yandex reverse geocoding failed:', error?.message || error);
   }
   return ADDRESS_UNRESOLVED_LABEL;
 }
+
 
 function distanceBetweenCoordinatesKm(a, b) {
   const lat1 = Number(a?.latitude), lon1 = Number(a?.longitude);
@@ -524,7 +542,20 @@ async function findAddresses(query, contextPoint) {
     ? (cityAtStart ? parts.slice(1).join(', ') : parts.slice(0, -1).join(', '))
     : clean;
 
-  const houseMatch = addressPart.match(/^(?:(?:ул\.?|улица|пр-т|проспект|пр\.?|пер\.?|переулок)\s*)?(.+?)\s+(\d+[а-яёa-z]?(?:\/\d+)?(?:\s*(?:к\.?|корп\.?|стр\.?)\s*\d+[а-яёa-z]?)?)$/iu);
+  const facilityPattern = '(?:школа|лицей|гимназия|детский\\s+сад|детсад|больница|поликлиника|аптека|вокзал|аэропорт|университет|колледж|институт)';
+  const facilityFirst = addressPart.match(new RegExp('^(' + facilityPattern + ')\\s*(?:№|номер|n)?\\s*(\\d+[а-яёa-z]?)$', 'iu'));
+  const facilityNumberFirst = addressPart.match(new RegExp('^(\\d+[а-яёa-z]?)\\s*(' + facilityPattern + ')$', 'iu'));
+  const facilityType = facilityFirst?.[1] || facilityNumberFirst?.[2] || '';
+  const facilityNumber = facilityFirst?.[2] || facilityNumberFirst?.[1] || '';
+  const poiCanonical = facilityType && facilityNumber
+    ? facilityType.charAt(0).toLocaleUpperCase() + facilityType.slice(1).toLocaleLowerCase() + ' № ' + facilityNumber
+    : '';
+  const poiVariants = poiCanonical ? [
+    poiCanonical,
+    facilityNumber + ' ' + facilityType,
+    facilityNumber + '-я ' + facilityType
+  ] : [];
+  const houseMatch = poiCanonical ? null : addressPart.match(/^(?:(?:ул\\.?|улица|пр-т|проспект|пр\\.?|пер\\.?|переулок)\\s*)?(.+?)\\s+(\\d+[а-яёa-z]?(?:\\/\\d+)?(?:\\s*(?:к\\.?|корп\\.?|стр\\.?)\\s*\\d+[а-яёa-z]?)?)$/iu);
   const canonicalStreetAddress = houseMatch
     ? 'улица ' + houseMatch[1].trim() + ', дом ' + houseMatch[2].trim()
     : '';
@@ -570,10 +601,19 @@ async function findAddresses(query, contextPoint) {
     if (normalized && !variants.includes(normalized) && !fallbackVariants.includes(normalized)) target.push(normalized);
   };
 
-  // Search around point A first. A raw Yandex query can return same-named
-  // streets from unrelated Russian cities before local addresses, so the
-  // pickup locality and nearby KMV towns must be queried before global fallback.
-  if (explicitCity) {
+  // Organizations are searched as businesses, not rewritten into fake
+  // street/house addresses. This supports queries such as "школа 12" and "12 школа".
+  if (poiCanonical) {
+    const locality = explicitCity || citySuffix;
+    for (const poiName of poiVariants) {
+      if (locality) {
+        addVariant(poiName + ', ' + locality + (regionSuffix ? ', ' + regionSuffix : ', Ставропольский край') + ', Россия');
+        addVariant(poiName + ', ' + locality);
+      } else {
+        addVariant(poiName + ', Россия');
+      }
+    }
+  } else if (explicitCity) {
     addVariant(addressPart + ', ' + explicitCity);
     addVariant(addressPart + ', ' + explicitCity + ', Россия');
   } else if (hasContextPoint && canonicalStreetAddress) {
@@ -606,6 +646,7 @@ async function findAddresses(query, contextPoint) {
     addVariant(addressPart + ', ' + citySuffix + (regionSuffix ? ', ' + regionSuffix : '') + ', Россия');
   }
 
+  if (poiCanonical) poiVariants.forEach(poiName => addVariant(poiName, fallbackVariants));
   addVariant(clean, fallbackVariants);
   addVariant(clean + ', Россия', fallbackVariants);
   if (canonicalStreetAddress) {
@@ -668,7 +709,58 @@ async function findAddresses(query, contextPoint) {
     }
   };
 
-  await runGeocoderVariants(variants);
+  if (poiCanonical) {
+    for (const searchText of variants.slice(0, 4)) {
+      try {
+        const suggestions = await withLocationTimeout(
+          yandexSuggest(searchText, {
+            resultPageSize: 8,
+            types: 'biz,geo',
+            orgAddressKind: 'house',
+            countries: 'ru',
+            ...(boundedBy ? { boundedBy } : {})
+          }),
+          'Yandex organization suggestions timed out',
+          5000
+        );
+        for (const suggestion of (Array.isArray(suggestions) ? suggestions : []).slice(0, 8)) {
+          let matches = [];
+          if (suggestion?.uri) {
+            try {
+              matches = await withLocationTimeout(
+                yandexResolveURI(suggestion.uri, { resultPageSize: 2 }),
+                'Yandex organization URI lookup timed out',
+                4500
+              );
+            } catch (error) {
+              console.warn('LadyGo Yandex organization URI lookup failed:', error?.message || error);
+            }
+          }
+          if (!matches.length) {
+            try {
+              matches = await withLocationTimeout(
+                yandexSearchText(suggestion?.searchText || suggestion?.title || searchText, { resultPageSize: 4 }),
+                'Yandex organization geocoding timed out',
+                4500
+              );
+            } catch (error) {
+              console.warn('LadyGo Yandex organization geocoding failed:', error?.message || error);
+            }
+          }
+          for (const item of matches) addResolved({
+            ...item,
+            title: item?.name || suggestion?.title,
+            formattedAddress: item?.formattedAddress || suggestion?.subtitle
+          }, poiCanonical, suggestion?.subtitle || '');
+        }
+        if (found.size) break;
+      } catch (error) {
+        console.warn('LadyGo Yandex organization suggestions unavailable:', error?.message || error);
+      }
+    }
+  }
+
+  if (!found.size) await runGeocoderVariants(variants);
   // Only broaden to unqualified/global results when local KMV queries did not
   // return anything. This prevents Orel/Kirov/Vologda matches from occupying
   // the first screen while a nearby address exists around the pickup point.
@@ -1088,18 +1180,27 @@ export default function LadyGoApp() {
   const [route, setRoute] = useState([]);
   const [routeInfo, setRouteInfo] = useState(null);
   const [tariff, setTariff] = useState('economy');
-  const expandedMapHeight = Math.round(Math.min(620, Math.max(300, (Dimensions.get('window').height - 145) * 0.60)));
-  const mapHeight = useRef(new Animated.Value(expandedMapHeight)).current;
+  const mapViewportHeight = Dimensions.get('window').height - 145;
+  const initialMapHeight = Math.round(Math.min(620, Math.max(300, mapViewportHeight * 0.60)));
+  const expandedMapHeight = Math.round(Math.min(720, Math.max(360, mapViewportHeight * 0.78)));
+  const mapHeight = useRef(new Animated.Value(initialMapHeight)).current;
   const animateMapHeight = useCallback((collapsed) => {
-    Animated.spring(mapHeight, { toValue: collapsed ? 124 : expandedMapHeight, useNativeDriver: false, speed: 16, bounciness: 2 }).start();
+    Animated.spring(mapHeight, {
+      toValue: collapsed ? 124 : expandedMapHeight,
+      useNativeDriver: false,
+      speed: 15,
+      bounciness: 2
+    }).start();
   }, [mapHeight, expandedMapHeight]);
   const mapPanResponder = useMemo(() => PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 8 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.15,
+    // The drag target is only the narrow handle, so capturing its touch does
+    // not interfere with typing or scrolling the booking form.
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 6 && Math.abs(gesture.dy) > Math.abs(gesture.dx) * 1.1,
     onPanResponderTerminationRequest: () => false,
     onPanResponderRelease: (_, gesture) => {
-      if (gesture.dy < -22 || gesture.vy < -0.45) animateMapHeight(true);
-      else if (gesture.dy > 22 || gesture.vy > 0.45) animateMapHeight(false);
+      if (gesture.dy > 18 || gesture.vy > 0.35) animateMapHeight(false);
+      else if (gesture.dy < -18 || gesture.vy < -0.35) animateMapHeight(true);
     }
   }), [animateMapHeight]);
   const [payment, setPayment] = useState('cash');
@@ -3980,7 +4081,17 @@ export default function LadyGoApp() {
       <Text style={st.updateEyebrow}>ВАЖНОЕ ОБНОВЛЕНИЕ LADYGO</Text>
       <Text style={st.updateTitle}>{mandatoryUpdate.title}</Text>
       <Text style={st.updateMessage}>{mandatoryUpdate.message}</Text>
-      <TouchableOpacity style={st.updateButton} onPress={() => Linking.openURL(mandatoryUpdate.downloadUrl).catch(() => Alert.alert('Не удалось открыть сайт', 'Откройте https://ladygo-kav.ru/download.html в браузере.'))} accessibilityRole="button">
+      <TouchableOpacity style={st.updateButton} onPress={async () => {
+        try {
+          await Linking.openURL(mandatoryUpdate.downloadUrl);
+        } catch (error) {
+          try {
+            await Linking.openURL('https://ladygo-kav.ru/download.html');
+          } catch {
+            Alert.alert('Не удалось начать загрузку', 'Откройте https://ladygo-kav.ru/download.html. Для скачивания аккаунт GitHub не требуется.');
+          }
+        }
+      }} accessibilityRole="button" accessibilityLabel="Скачать обновление LadyGo">
         <Text style={st.updateButtonText}>Обновить</Text>
       </TouchableOpacity>
       <Text style={st.updateFootnote}>Установите обновление, чтобы продолжить работу.</Text>
@@ -4232,8 +4343,11 @@ export default function LadyGoApp() {
     {tab === 'ride' && profile?.role === 'passenger' && !profile?.is_super_admin && !passengerHasActiveTrip && <View style={{ flex: 1, backgroundColor: '#F4F7F4' }}>
       <MapPanel pickup={pickup} destination={destination} destinationStops={destinationStops} route={route} onLocate={locate} onPickDestination={pickDestinationOnMap} pickingDestination={pickingDestination} mapHeight={mapHeight}/>
       <ScrollView ref={scheduleScrollRef} style={st.sheet} contentContainerStyle={[st.sheetContent,{paddingTop:14,paddingBottom:30,gap:16,flexGrow:1}]} nestedScrollEnabled scrollEnabled removeClippedSubviews={false} scrollEventThrottle={16} onContentSizeChange={() => { if (scheduleEnabled && scheduleScrollPendingRef.current) { scheduleScrollPendingRef.current = false; requestAnimationFrame(() => scheduleScrollRef.current?.scrollToEnd({ animated: true })); } }} keyboardShouldPersistTaps="always" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refreshCurrentScreen} colors={[P.green]} tintColor={P.green}/>}>
-        <View {...mapPanResponder.panHandlers} style={{alignItems:'center',paddingTop:1,paddingBottom:5,gap:7,minHeight:30,justifyContent:'center'}}>
-          <View style={{width:42,height:5,borderRadius:4,backgroundColor:'#C9D8CE'}}/>
+        <View style={{alignItems:'center',paddingTop:1,paddingBottom:5,gap:7,minHeight:30,justifyContent:'center'}}>
+          <View {...mapPanResponder.panHandlers} accessibilityRole="button" accessibilityLabel="Потяните вниз, чтобы открыть карту" style={{width:'100%',minHeight:32,alignItems:'center',justifyContent:'center',gap:4}}>
+            <View style={{width:42,height:5,borderRadius:4,backgroundColor:'#C9D8CE'}}/>
+            <Text style={{color:'#718078',fontSize:10,fontWeight:'700'}}>Потяните вниз — открыть карту</Text>
+          </View>
           <View style={{width:'100%',flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
             <View>
               <Text style={{color:P.ink,fontSize:23,fontWeight:'900',letterSpacing:-0.5}}>Куда едем?</Text>
