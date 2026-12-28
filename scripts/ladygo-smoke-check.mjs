@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 
 const app = readFileSync(new URL('../src/LadyGoApp.js', import.meta.url), 'utf8');
 const nativeMapAdapter = readFileSync(new URL('../src/YandexMapkit.native.js', import.meta.url), 'utf8');
+const webMapAdapter = readFileSync(new URL('../src/YandexMapkit.web.js', import.meta.url), 'utf8');
 const nativePlatform = readFileSync(new URL('../src/platform.native.js', import.meta.url), 'utf8');
 const rootApp = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
 const ui = readFileSync(new URL('../src/LadyGoUI.js', import.meta.url), 'utf8');
@@ -225,6 +226,8 @@ assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSe
 assert.ok(!app.includes('Location.geocodeAsync(') && app.includes('yandexSearchText'), 'Forward address search uses Yandex MapKit search only and returns an empty result on failure');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points remain usable to calculate and submit a route when reverse geocoding has no building name');
 assert.ok(app.includes('yandexSuggest') && app.includes('.slice(0, 10)'), 'Yandex address suggestions are bounded to ten native results');
+assert.ok(webMapAdapter.includes('yandexResponseCache') && webMapAdapter.includes('yandexInFlight') && webMapAdapter.includes('YANDEX_CACHE_TTL_MS = 45_000') && webMapAdapter.includes('return matches;') && webMapAdapter.includes('6500'), 'Web Yandex requests are deduplicated, briefly cached, bounded by timeout, and do not start a slow browser geocoder after a valid empty server result');
+assert.ok(app.includes('for (let attempt = 0; attempt < 3; attempt += 1)') && app.includes("supabase.rpc('ladygo_list_admins')") && app.includes('LadyGo admin accounts RPC failed'), 'Admin account list retries transient server failures while preserving immediate permission errors');
 const yandexWorker = readFileSync(new URL('../cloudflare-workers/ladygo-api/worker.js', import.meta.url), 'utf8');
 assert.ok(yandexWorker.includes('"referer": "https://ladygo-kav.ru/"') && yandexWorker.includes('"origin": "https://ladygo-kav.ru"'), 'Server-side Yandex requests forward the canonical domain required by domain-restricted API keys');
 assert.ok(app.includes("from('saved_places')"), 'Saved places load, rename, and delete through the user-owned Supabase table');
