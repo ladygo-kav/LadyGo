@@ -11,7 +11,23 @@ on:
       - fix-preorder-input-and-icon-1.17.38
     paths-ignore:
       - '.github/workflows/android-apk.yml'
+      - '.nojekyll'
+      - 'CNAME'
       - 'index.html'
+      - '_expo/**'
+      - 'assets/assets/**'
+      - 'app-update.json'
+      - 'download.html'
+      - 'privacy.html'
+      - 'robots.txt'
+      - 'sitemap.xml'
+      - 'manifest.webmanifest'
+      - 'sw.js'
+      - 'favicon.svg'
+      - 'icon.png'
+      - 'og-cover.svg'
+      - 'style.css'
+      - 'metadata.json'
 
 permissions:
   contents: write

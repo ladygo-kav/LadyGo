@@ -4,11 +4,29 @@ on:
     branches:
       - main
       - web-parity-2026-12-27
+      paths-ignore:
+        - '.nojekyll'
+        - 'CNAME'
+        - 'index.html'
+        - '_expo/**'
+        - 'assets/assets/**'
+        - 'app-update.json'
+        - 'download.html'
+        - 'privacy.html'
+        - 'robots.txt'
+        - 'sitemap.xml'
+        - 'manifest.webmanifest'
+        - 'sw.js'
+        - 'favicon.svg'
+        - 'icon.png'
+        - 'og-cover.svg'
+        - 'style.css'
+        - 'metadata.json'
   pull_request:
     branches:
       - main
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ladygo-web-${{ github.ref }}
@@ -71,6 +89,24 @@ jobs:
           fi
       - name: Run web parity checks
         run: npm run test:web
+      - name: Sync verified browser export to the legacy GitHub Pages branch root
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The repository Pages setting is still in branch mode. Publish the
+          # same verified Expo export at the branch root so the legacy Pages
+          # build cannot overwrite the Actions deployment with the old shell.
+          cp -a dist/. .
+          git add -A -- .nojekyll CNAME index.html _expo assets/assets app-update.json download.html privacy.html robots.txt sitemap.xml manifest.webmanifest sw.js favicon.svg icon.png og-cover.svg style.css metadata.json
+          if git diff --cached --quiet; then
+            echo "GitHub Pages branch root already matches the verified Expo export."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(web): sync verified LadyGo Pages bundle"
+            git push origin HEAD:main
+          fi
       - name: Upload web build artifact for inspection
         uses: actions/upload-artifact@v4
         with:
@@ -90,18 +126,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Set LadyGo canonical Pages domain
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api --method PUT "/repos/${GITHUB_REPOSITORY}/pages" \
-            -H "Accept: application/vnd.github+json" \
-            -f cname="ladygo-kav.ru" \
-            -f build_type="workflow"; then
-            echo "Configured GitHub Pages custom domain: ladygo-kav.ru"
-          else
-            echo "::warning::GitHub did not allow GITHUB_TOKEN to update the Pages custom domain. Set Settings → Pages → Custom domain to ladygo-kav.ru and select Save."
-          fi
+      - name: Verify the canonical Pages domain file
+        run: test "$(cat dist/CNAME)" = "ladygo-kav.ru"
       - name: Configure GitHub Pages for Actions deployment
         uses: actions/configure-pages@v5
       - name: Download verified web build

@@ -2,7 +2,7 @@ name: LadyGo website DNS, HTTPS and APK health
 
 on:
   workflow_run:
-    workflows: ["LadyGo web build and deployment"]
+    workflows: ["pages build and deployment"]
     types: [completed]
     branches: [main]
   pull_request:
