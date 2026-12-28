@@ -104,6 +104,15 @@ jobs:
             exit 1
           fi
           echo "LadyGo Pages proxy passed through the new edge router."
+          PUBLIC_HOME="/tmp/ladygo-public-home.html"
+          PUBLIC_HOME_STATUS="$(curl -sS --max-time 12 -o "$PUBLIC_HOME" -w '%{http_code}' "https://ladygo-kav.ru/" 2>/dev/null || true)"
+          echo "Public LadyGo domain through Cloudflare wildcard route: HTTP ${PUBLIC_HOME_STATUS:-no response}"
+          if [ "$PUBLIC_HOME_STATUS" != "200" ] || ! grep -Eiq '<title>[^<]*LadyGo|application-name[^>]*LadyGo' "$PUBLIC_HOME"; then
+            echo "Public LadyGo domain did not return the current web app document."
+            head -c 1000 "$PUBLIC_HOME" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Public LadyGo domain route passed."
           ROUTER_APP="/tmp/ladygo-router-app.html"
           ROUTER_APP_STATUS="$(curl -sS --max-time 10 -o "$ROUTER_APP" -w '%{http_code}' "https://ladygo-edge-router.nasral08-16.workers.dev/app/" 2>/dev/null || true)"
           echo "LadyGo web app path through edge router: HTTP ${ROUTER_APP_STATUS:-no response}"
