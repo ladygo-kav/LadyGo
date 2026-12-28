@@ -39,7 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
-          API_BASES=("https://ladygo-kav.ru/api" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
+          API_BASES=("https://api-gateway.ladygo-kav.ru" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
           ACTIVE_API_BASE=""
           for candidate in "${API_BASES[@]}"; do
             HEALTH_STATUS="$(curl -sS --max-time 8 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$candidate/healthz" 2>/dev/null || true)"
