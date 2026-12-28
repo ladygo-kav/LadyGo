@@ -106,16 +106,22 @@ jobs:
           if [ "$HOME_CODE" -eq 0 ] && printf '%s' "$HOME_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/'; then
             if grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-home.html \
               && grep -q 'id="root"' /tmp/ladygo-home.html \
-              && grep -Eq 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-home.html \
+              && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-home.html \
+              && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/app-static' /tmp/ladygo-home.html \
               && grep -Fq 'https://ladygo-kav.ru/' /tmp/ladygo-home.html; then
-              pass "ladygo-kav.ru serves the branded LadyGo passenger/admin app shell with canonical metadata over HTTPS."
-              BUNDLE_PATH="$(grep -Eo 'src="[^"]*_expo/static/js/web/[^"]+\.js' /tmp/ladygo-home.html | head -n 1 | sed 's/^src="//')"
-              BUNDLE_URL="https://ladygo-kav.ru$BUNDLE_PATH"
-              BUNDLE_CODE="$(curl -sS --max-time 35 -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
-              if [ "$BUNDLE_CODE" = "200" ] && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
-                pass "Browser bundle contains the top APK download action and canonical app-update endpoint."
+              pass "ladygo-kav.ru serves the branded app shell with Cloudflare-first bundle delivery and same-origin fallback."
+              BUNDLE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' /tmp/ladygo-home.html | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
+              BUNDLE_URL="https://ladygo-api.nasral08-16.workers.dev/app-static$BUNDLE_PATH"
+              BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
+              BUNDLE_SIZE="$(wc -c < /tmp/ladygo-bundle.js 2>/dev/null || echo 0)"
+              BUNDLE_TYPE="$(grep -i '^content-type:' /tmp/ladygo-bundle-headers.txt 2>/dev/null | tail -n 1 | tr -d '\r')"
+              if [ "$BUNDLE_CODE" = "200" ] && [ "$BUNDLE_SIZE" -gt 100000 ] \
+                && printf '%s' "$BUNDLE_TYPE" | grep -qi 'javascript' \
+                && grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js \
+                && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
+                pass "Cloudflare edge delivers the complete JavaScript bundle with a JavaScript MIME type and app endpoints."
               else
-                fail "LadyGo JavaScript bundle is missing, or does not contain its APK download and update destinations (HTTP $BUNDLE_CODE)."
+                fail "Cloudflare JavaScript bundle proxy failed (HTTP $BUNDLE_CODE, bytes=$BUNDLE_SIZE, $BUNDLE_TYPE)."
               fi
             else
               fail "HTTPS returned a page without the branded LadyGo app shell, root element, bundle reference or canonical metadata."
