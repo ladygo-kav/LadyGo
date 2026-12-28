@@ -265,7 +265,7 @@ jobs:
 
           MOBILE_CODE="$(curl -sS --max-time 25 -A 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' -o /tmp/ladygo-mobile.html -w '%{http_code}' https://ladygo-kav.ru/ 2>&1)"
           add_report "ANDROID USER-AGENT: $MOBILE_CODE"
-          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-mobile.html && grep -q 'id="root"' /tmp/ladygo-mobile.html && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-mobile.html && grep -Fq 'https://ladygo-kav.ru/api/app-static' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the branded LadyGo web app shell."; else fail "Android user-agent web app check failed."; fi
+          if [ "$MOBILE_CODE" = "200" ] && grep -q '<title>LadyGo — поездки с заботой</title>' /tmp/ladygo-mobile.html && grep -q 'id="root"' /tmp/ladygo-mobile.html && grep -Fq 'data-bundle-path="/_expo/static/js/web/' /tmp/ladygo-mobile.html && grep -Fq 'https://api.ladygo-kav.ru/app-static' /tmp/ladygo-mobile.html; then pass "Android user-agent receives the branded LadyGo web app shell."; else fail "Android user-agent web app check failed."; fi
 
           printf '%s' "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           {
