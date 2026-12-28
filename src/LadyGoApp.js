@@ -1728,6 +1728,20 @@ export default function LadyGoApp() {
         const eventSequence = ++authEventSequenceRef.current;
         profileLoadSequenceRef.current += 1;
         const nextUserId = next?.user?.id || null;
+        if (profileRef.current?.id !== nextUserId) {
+          // Never carry one account's admin workspace or cached records into another session.
+          setTab('ride');
+          setAdminOrders([]);
+          setAdminApplications([]);
+          setAdminApplicationsError('');
+          setAdminDrivers([]);
+          setAdminDriversError('');
+          setAdminAccounts([]);
+          setAdminAccountsError('');
+          setAdminTickets([]);
+          setAdminTicketsError('');
+          setAdminSelectedDriverId(null);
+        }
         setProfile(current => {
           if (current?.id === nextUserId) {
             profileRef.current = current;
