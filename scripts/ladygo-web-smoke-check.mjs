@@ -39,7 +39,7 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('maps.geocode') && mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
-assert.ok(mapWeb.includes('const coordinates = [latitude, longitude]') && mapWeb.includes('geocode(coordinates'), 'Reverse geocoding passes the coordinate tuple to Yandex Geocoder');
+assert.ok(mapWeb.includes('const geocoderCoordinates = [longitude, latitude]') && mapWeb.includes('geocode(geocoderCoordinates') && mapWeb.includes('const coordinateText = longitude.toFixed(6)'), 'Reverse geocoding uses Yandex Geocoder longitude-latitude order while map points remain latitude-longitude');
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('boundedBy ? { boundedBy }'), 'Address search uses the selected route point as a soft locality ranking hint');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
