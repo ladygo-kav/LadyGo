@@ -114,26 +114,34 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // Prefer a concrete house address; if the point is not inside a mapped
-  // building, step back to street and then locality instead of returning no name.
+  // Retry reverse lookup using both Yandex-supported coordinate forms. If a
+  // typed result kind is too narrow, make one final unrestricted Yandex query.
   const coordinates = [latitude, longitude];
+  const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
+  const pageSize = Math.max(2, Number(options.resultPageSize || 4));
   for (const kind of kinds) {
-    try {
-      const matches = await geocode(coordinates, {
-        ...options,
-        kind,
-        resultPageSize: Math.max(2, Number(options.resultPageSize || 4))
-      });
-      if (matches.length) return matches;
-    } catch (error) {
-      if (kind === kinds[kinds.length - 1]) throw error;
-      console.warn('LadyGo Yandex reverse geocoding kind lookup failed:', kind, error?.message || error);
+    for (const request of [coordinates, coordinateText]) {
+      try {
+        const matches = await geocode(request, { ...options, kind, resultPageSize: pageSize });
+        if (matches.length) return matches;
+      } catch (error) {
+        console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
+      }
+    }
+  }
+  if (!options.kind) {
+    for (const request of [coordinates, coordinateText]) {
+      try {
+        const matches = await geocode(request, { ...options, resultPageSize: pageSize });
+        if (matches.length) return matches;
+      } catch (error) {
+        console.warn('LadyGo Yandex unrestricted reverse geocoding failed:', error?.message || error);
+      }
     }
   }
   return [];
 }
-
 export async function resolveURI(uri, options = {}) {
   return uri ? geocode(String(uri), { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
 }
