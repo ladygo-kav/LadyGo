@@ -32,65 +32,53 @@ jobs:
     steps:
       - name: Wait for GitHub Pages branch deployment
         run: sleep 45
-      - name: Verify live Supabase and Yandex APIs through the verified Cloudflare Worker
+      - name: Verify live Supabase and Yandex APIs through LadyGo same-origin route
         shell: bash
         env:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          API_BASE="https://ladygo-api.nasral08-16.workers.dev"
-          API_HEALTH="$(curl -sS --max-time 10 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$API_BASE/healthz")"
-          echo "Verified Cloudflare Worker health: HTTP $API_HEALTH"
-          [ "$API_HEALTH" = "200" ] || { cat /tmp/ladygo-api-health.txt; echo "Cloudflare Worker API is not responding."; exit 1; }
           ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
-          AUTH_SETTINGS="$(curl -sS --max-time 15 -H "apikey: $ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$API_BASE/supabase/auth/v1/settings")"
-          echo "Supabase Auth settings through Worker: HTTP $AUTH_SETTINGS"
-          [ "$AUTH_SETTINGS" = "200" ] || { cat /tmp/ladygo-auth-settings.json; echo "Supabase API proxy through Worker is not responding."; exit 1; }
-          BASES=("$API_BASE/yandex")
-          ORIGIN="https://ladygo-kav.ru"
-          ACTIVE_BASE=""
-          probe_geocoder() {
-            local base="$1"
-            local output="/tmp/ladygo-yandex-probe.json"
-            local status
-            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=Пятигорск, Россия" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$base/geocode" 2>/dev/null)"
-            if [ "$status" = "200" ] && jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null 2>&1; then
-              ACTIVE_BASE="$base"
-              echo "LadyGo Yandex API is reachable through $ACTIVE_BASE"
-              return 0
-            fi
-            echo "Yandex Geocoder route unavailable: $base (HTTP ${status:-no response})"
-            return 1
-          }
-          for base in "${BASES[@]}"; do
-            if probe_geocoder "$base"; then break; fi
+          API_BASES=("https://ladygo-kav.ru/api" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
+          ACTIVE_API_BASE=""
+          for candidate in "${API_BASES[@]}"; do
+            HEALTH_STATUS="$(curl -sS --max-time 8 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$candidate/healthz" 2>/dev/null || true)"
+            echo "LadyGo API health via $candidate: HTTP ${HEALTH_STATUS:-no response}"
+            [ "$HEALTH_STATUS" = "200" ] || continue
+            AUTH_STATUS="$(curl -sS --max-time 8 -H "apikey: $ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$candidate/supabase/auth/v1/settings" 2>/dev/null || true)"
+            echo "Supabase Auth settings via $candidate: HTTP ${AUTH_STATUS:-no response}"
+            if [ "$AUTH_STATUS" = "200" ]; then ACTIVE_API_BASE="$candidate"; break; fi
           done
-          if [ -z "$ACTIVE_BASE" ]; then
-            echo "Neither the same-origin LadyGo API route nor the workers.dev backup can resolve addresses."
+          if [ -z "$ACTIVE_API_BASE" ]; then
+            echo "No LadyGo API gateway passed both health and Supabase Auth checks."
+            cat /tmp/ladygo-api-health.txt /tmp/ladygo-auth-settings.json 2>/dev/null || true
             exit 1
           fi
-          check_geocode() {
+          echo "Selected working LadyGo API gateway: $ACTIVE_API_BASE"
+          probe_geocoder() {
             local label="$1"
             local query="$2"
             local output="/tmp/ladygo-yandex-$label.json"
             local status
-            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=$query" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$ACTIVE_BASE/geocode")"
-            echo "$label Geocoder HTTP: $status via $ACTIVE_BASE"
-            if [ "$status" != "200" ] || ! jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null; then cat "$output"; exit 1; fi
+            status="$(curl -sS --max-time 10 -H "Origin: https://ladygo-kav.ru" --get --data-urlencode "geocode=$query" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$ACTIVE_API_BASE/yandex/geocode" 2>/dev/null || true)"
+            echo "$label Geocoder HTTP: ${status:-no response} via $ACTIVE_API_BASE"
+            if [ "$status" != "200" ] || ! jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null 2>&1; then
+              cat "$output" 2>/dev/null || true
+              return 1
+            fi
             jq -r '.response.GeoObjectCollection.featureMember[0].GeoObject | {name,description,point:.Point.pos,formattedAddress:.metaDataProperty.GeocoderMetaData.Address.formatted}' "$output"
           }
-          check_geocode "city" "Пятигорск, Россия"
-          check_geocode "typed-address" "улица Горького, дом 14, Кисловодск, Ставропольский край, Россия"
-          check_geocode "reverse-gps" "42.716800,43.905200"
+          probe_geocoder "city" "Пятигорск, Россия"
+          probe_geocoder "typed-address" "улица Горького, дом 14, Кисловодск, Ставропольский край, Россия"
+          probe_geocoder "reverse-gps" "42.716800,43.905200"
           SUGGEST="/tmp/ladygo-yandex-suggest.json"
-          SUGGEST_STATUS="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "text=Пятигорск" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$SUGGEST" -w '%{http_code}' "$ACTIVE_BASE/suggest" 2>/dev/null)"
-          echo "Geosuggest HTTP: $SUGGEST_STATUS via $ACTIVE_BASE"
-          if [ "$SUGGEST_STATUS" != "200" ] || ! jq -e '(.results | type == "array") and (.results | length > 0)' "$SUGGEST" >/dev/null; then
-            echo "Yandex Geosuggest returned no suggestions:"
-            cat "$SUGGEST"
+          SUGGEST_STATUS="$(curl -sS --max-time 10 -H "Origin: https://ladygo-kav.ru" --get --data-urlencode "text=Пятигорск" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$SUGGEST" -w '%{http_code}' "$ACTIVE_API_BASE/yandex/suggest" 2>/dev/null || true)"
+          echo "Geosuggest HTTP: ${SUGGEST_STATUS:-no response} via $ACTIVE_API_BASE"
+          if [ "$SUGGEST_STATUS" != "200" ] || ! jq -e '(.results | type == "array") and (.results | length > 0)' "$SUGGEST" >/dev/null 2>&1; then
+            cat "$SUGGEST" 2>/dev/null || true
             exit 1
           fi
-          echo "Yandex Geocoder, reverse GPS and Geosuggest are responding with results."
+          echo "Supabase Auth, Yandex Geocoder, reverse GPS and Geosuggest passed."
 
       - name: Check GitHub Pages domain and official APK download
         id: check
