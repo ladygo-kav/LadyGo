@@ -26,7 +26,7 @@ function loadMapsApi() {
     const timeout = window.setTimeout(() => finishWithError(
       'Яндекс Карты не ответили за 20 секунд. Проверьте доступность api-maps.yandex.ru и ограничения ключа для ladygo-kav.ru.'
     ), 20000);
-    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU'
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong'
       + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
     script.async = true;
     script.crossOrigin = 'anonymous';
@@ -117,7 +117,10 @@ async function searchWithYandexControl(maps, query, options = {}) {
 async function geocode(query, options = {}) {
   const maps = await loadMapsApi();
   const geocodeOptions = {
-    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10)))
+    results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))),
+    // Yandex JS API uses [latitude, longitude] by default. Keep the order
+    // explicit so reverse lookup matches map/GPS coordinate objects.
+    searchCoordOrder: options.searchCoordOrder || 'latlong'
   };
   if (options.kind) geocodeOptions.kind = options.kind;
   // Location is a ranking hint, never a hard geographic fence. Typed addresses
@@ -179,30 +182,28 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // Yandex Maps JavaScript API uses [latitude, longitude] in map geometry
-  // and in ymaps.geocode(array). Keep the exact same order as GPS/map points.
-  const geocoderCoordinates = [latitude, longitude];
+  // The JS API is loaded with coordorder=latlong and searchCoordOrder=latlong.
+  // Therefore reverse geocoding must receive [latitude, longitude], matching
+  // the map click and GPS coordinate tuple without swapping its axes.
+  const coordinates = [latitude, longitude];
   const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
+  const geocodeOptions = { ...options, searchCoordOrder: 'latlong' };
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 5));
   for (const kind of kinds) {
-    try {
-      const matches = await geocode(geocoderCoordinates, { ...options, kind, resultPageSize: pageSize });
-      if (matches.length) return matches;
-    } catch (error) {
-      console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
-    }
-    try {
-      const matches = await geocode(coordinateText, { ...options, kind, resultPageSize: pageSize });
-      if (matches.length) return matches;
-    } catch (error) {
-      console.warn('LadyGo Yandex reverse geocoding coordinate-text lookup failed:', kind, error?.message || error);
+    for (const request of [coordinates, coordinateText]) {
+      try {
+        const matches = await geocode(request, { ...geocodeOptions, kind, resultPageSize: pageSize });
+        if (matches.length) return matches;
+      } catch (error) {
+        console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
+      }
     }
   }
   if (!options.kind) {
-    for (const request of [geocoderCoordinates, coordinateText]) {
+    for (const request of [coordinates, coordinateText]) {
       try {
-        const matches = await geocode(request, { ...options, resultPageSize: pageSize });
+        const matches = await geocode(request, { ...geocodeOptions, resultPageSize: pageSize });
         if (matches.length) return matches;
       } catch (error) {
         console.warn('LadyGo Yandex unrestricted reverse geocoding failed:', error?.message || error);
