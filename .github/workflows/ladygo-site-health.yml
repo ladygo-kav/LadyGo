@@ -288,7 +288,7 @@ jobs:
               const geocode = value => request('/geocode?geocode=' + encodeURIComponent(value)
                 + '&lang=ru_RU&results=5');
               const typedCity = await geocode('Пятигорск, Россия');
-              const reverseGps = await geocode('42.716800,43.905200');
+              const reverseGps = await geocode('43.905200,42.716800');
               const typedStreet = await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия');
 
               let suggestCity;
