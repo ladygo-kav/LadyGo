@@ -36,29 +36,45 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE="https://api.ladygo-kav.ru/yandex"
+          BASES=("https://api.ladygo-kav.ru/yandex" "https://ladygo-api.nasral08-16.workers.dev/yandex")
           ORIGIN="https://ladygo-kav.ru"
+          ACTIVE_BASE=""
+          probe_geocoder() {
+            local base="$1"
+            local output="/tmp/ladygo-yandex-probe.json"
+            local status
+            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=Пятигорск, Россия" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$base/geocode" 2>/dev/null)"
+            if [ "$status" = "200" ] && jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null 2>&1; then
+              ACTIVE_BASE="$base"
+              echo "LadyGo Yandex API is reachable through $ACTIVE_BASE"
+              return 0
+            fi
+            echo "Yandex Geocoder route unavailable: $base (HTTP ${status:-no response})"
+            return 1
+          }
+          for base in "${BASES[@]}"; do
+            if probe_geocoder "$base"; then break; fi
+          done
+          if [ -z "$ACTIVE_BASE" ]; then
+            echo "Neither the custom LadyGo API domain nor the workers.dev backup can resolve addresses."
+            exit 1
+          fi
           check_geocode() {
             local label="$1"
             local query="$2"
             local output="/tmp/ladygo-yandex-$label.json"
             local status
-            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=$query" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$BASE/geocode")"
-            echo "$label Geocoder HTTP: $status"
-            if [ "$status" != "200" ]; then cat "$output"; exit 1; fi
-            if ! jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null; then
-              echo "Yandex Geocoder returned no address objects for $label:"
-              cat "$output"
-              exit 1
-            fi
+            status="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "geocode=$query" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$output" -w '%{http_code}' "$ACTIVE_BASE/geocode")"
+            echo "$label Geocoder HTTP: $status via $ACTIVE_BASE"
+            if [ "$status" != "200" ] || ! jq -e '(.response.GeoObjectCollection.featureMember | type == "array") and (.response.GeoObjectCollection.featureMember | length > 0)' "$output" >/dev/null; then cat "$output"; exit 1; fi
             jq -r '.response.GeoObjectCollection.featureMember[0].GeoObject | {name,description,point:.Point.pos,formattedAddress:.metaDataProperty.GeocoderMetaData.Address.formatted}' "$output"
           }
           check_geocode "city" "Пятигорск, Россия"
           check_geocode "typed-address" "улица Горького, дом 14, Кисловодск, Ставропольский край, Россия"
           check_geocode "reverse-gps" "42.716800,43.905200"
           SUGGEST="/tmp/ladygo-yandex-suggest.json"
-          SUGGEST_STATUS="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "text=Пятигорск" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$SUGGEST" -w '%{http_code}' "$BASE/suggest")"
-          echo "Geosuggest HTTP: $SUGGEST_STATUS"
+          SUGGEST_STATUS="$(curl -sS --retry 1 --max-time 25 -H "Origin: $ORIGIN" --get --data-urlencode "text=Пятигорск" --data-urlencode "lang=ru_RU" --data-urlencode "results=5" -o "$SUGGEST" -w '%{http_code}' "$ACTIVE_BASE/suggest" 2>/dev/null)"
+          echo "Geosuggest HTTP: $SUGGEST_STATUS via $ACTIVE_BASE"
           if [ "$SUGGEST_STATUS" != "200" ] || ! jq -e '(.results | type == "array") and (.results | length > 0)' "$SUGGEST" >/dev/null; then
             echo "Yandex Geosuggest returned no suggestions:"
             cat "$SUGGEST"
@@ -115,11 +131,15 @@ jobs:
               BUNDLE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' /tmp/ladygo-home.html | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
               BUNDLE_URL="https://api.ladygo-kav.ru/app-static$BUNDLE_PATH"
               BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
+              if [ "$BUNDLE_CODE" != "200" ]; then
+                BUNDLE_URL="https://ladygo-api.nasral08-16.workers.dev/app-static$BUNDLE_PATH"
+                BUNDLE_CODE="$(curl -sS --max-time 45 -D /tmp/ladygo-bundle-headers.txt -o /tmp/ladygo-bundle.js -w '%{http_code}' "$BUNDLE_URL" 2>&1)"
+              fi
               BUNDLE_SIZE="$(wc -c < /tmp/ladygo-bundle.js 2>/dev/null || echo 0)"
               BUNDLE_TYPE="$(grep -i '^content-type:' /tmp/ladygo-bundle-headers.txt 2>/dev/null | tail -n 1 | tr -d '\r')"
               if [ "$BUNDLE_CODE" = "200" ] && [ "$BUNDLE_SIZE" -gt 100000 ] \
                 && printf '%s' "$BUNDLE_TYPE" | grep -qi 'javascript' \
-                && grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-bundle.js \
+                && grep -Fq 'https://ladygo-kav.ru/download.html?autostart=1' /tmp/ladygo-bundle.js \
                 && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
                 pass "Cloudflare edge delivers the complete JavaScript bundle with a JavaScript MIME type and app endpoints."
               else
@@ -147,10 +167,15 @@ jobs:
           DOWNLOAD_OUTPUT="$(curl -sS --retry 2 --retry-delay 2 --max-time 35 -o /tmp/ladygo-download.html -w '%{http_code}|%{url_effective}' https://ladygo-kav.ru/download.html 2>&1)"
           add_report "APK DOWNLOAD PAGE: $DOWNLOAD_OUTPUT"
           APK_URL="https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"
-          if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' && grep -Fq "$APK_URL" /tmp/ladygo-download.html && ! grep -Eqi 'github\.com/nasral0816-netizen|nasral0816-netizen|ladygo-download\.onrender\.com' /tmp/ladygo-download.html; then
-            pass "The separate APK download page links directly to the current official LadyGo release."
+          APK_BACKUP_URL="https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download"
+          if printf '%s' "$DOWNLOAD_OUTPUT" | grep -q '^200|https://ladygo-kav.ru/download.html' \
+            && grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' /tmp/ladygo-download.html \
+            && grep -Fq "$APK_BACKUP_URL" /tmp/ladygo-download.html \
+            && grep -Fq "get('autostart')==='1'" /tmp/ladygo-download.html \
+            && ! grep -Eqi 'github\.com/nasral0816-netizen|nasral0816-netizen|ladygo-download\.onrender\.com' /tmp/ladygo-download.html; then
+            pass "The public APK page selects the owned API hostname first and workers.dev as backup; no GitHub account is required."
           else
-            fail "The APK download page is missing, or still has an old username/download host."
+            fail "The APK download page or its public failover links are missing, or it references an old private download host."
           fi
 
           UPDATE_POLICY="$(curl -fsS --retry 2 --retry-delay 2 --max-time 25 https://ladygo-kav.ru/app-update.json 2>&1)"
@@ -162,7 +187,12 @@ jobs:
 
           APK_HEAD="$(curl -sS -I -L --max-redirs 8 --max-time 90 -D /tmp/ladygo-apk-head.txt -o /dev/null -w '%{http_code}|%{content_type}|%{url_effective}' "$APK_URL" 2>&1)"
           APK_HEAD_CODE=$?
-          add_report "APK HEAD: exit=$APK_HEAD_CODE result=$APK_HEAD"
+          if [ "$APK_HEAD_CODE" -ne 0 ] || ! printf '%s' "$APK_HEAD" | grep -q '^200|application/vnd.android.package-archive|'; then
+            APK_URL="$APK_BACKUP_URL"
+            APK_HEAD="$(curl -sS -I -L --max-redirs 8 --max-time 90 -D /tmp/ladygo-apk-head.txt -o /dev/null -w '%{http_code}|%{content_type}|%{url_effective}' "$APK_URL" 2>&1)"
+            APK_HEAD_CODE=$?
+          fi
+          add_report "APK HEAD: exit=$APK_HEAD_CODE result=$APK_HEAD via $APK_URL"
           if [ "$APK_HEAD_CODE" -eq 0 ] && printf '%s' "$APK_HEAD" | grep -q '^200|application/vnd.android.package-archive|'; then
             pass "Latest APK URL resolves to an Android package without a login page."
           else
