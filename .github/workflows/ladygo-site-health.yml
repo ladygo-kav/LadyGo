@@ -5,6 +5,8 @@ on:
     workflows: ["LadyGo web build and deployment"]
     types: [completed]
     branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
