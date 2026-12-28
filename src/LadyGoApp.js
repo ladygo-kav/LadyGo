@@ -716,12 +716,16 @@ async function findAddresses(query, contextPoint) {
     }
   };
 
-  if (poiCanonical) {
-    for (const searchText of variants.slice(0, 4)) {
+  // Run direct Geocoder first for every address, including numbered POIs.
+  // Optional Geosuggest must never block the actual address lookup.
+  await runGeocoderVariants(variants);
+
+  if (poiCanonical && !found.size) {
+    for (const searchText of variants.slice(0, 2)) {
       try {
         const suggestions = await withLocationTimeout(
           yandexSuggest(searchText, {
-            resultPageSize: 8,
+            resultPageSize: 5,
             types: 'biz,geo',
             orgAddressKind: 'house',
             countries: 'ru',
@@ -767,7 +771,6 @@ async function findAddresses(query, contextPoint) {
     }
   }
 
-  if (!found.size) await runGeocoderVariants(variants);
   // Only broaden to unqualified/global results when local KMV queries did not
   // return anything. This prevents Orel/Kirov/Vologda matches from occupying
   // the first screen while a nearby address exists around the pickup point.
