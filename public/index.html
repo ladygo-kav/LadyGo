@@ -41,5 +41,17 @@
   <body>
     <noscript>Для работы LadyGo включите JavaScript в браузере.</noscript>
     <div id="root"><div id="ladygo-boot" role="status" aria-live="polite"><div id="ladygo-boot-mark">L</div><div>LadyGo</div><div id="ladygo-boot-spinner" aria-hidden="true"></div><span>Загружаем приложение…</span></div></div>
+
+    <script>
+      (() => {
+        const showStartupError = () => {
+          const boot = document.getElementById('ladygo-boot');
+          if (!boot || !boot.isConnected) return;
+          boot.innerHTML = '<div id="ladygo-boot-mark">L</div><div>Не удалось загрузить LadyGo</div><p style="max-width:320px;margin:0 20px;text-align:center;color:#52665a;font-size:14px;font-weight:500;line-height:1.5">Проверьте подключение к интернету и попробуйте открыть сайт ещё раз.</p><button id="ladygo-boot-retry" type="button" style="margin-top:8px;min-height:48px;padding:0 24px;border:0;border-radius:12px;background:#13834B;color:white;font-size:16px;font-weight:800">Повторить загрузку</button>';
+          document.getElementById('ladygo-boot-retry')?.addEventListener('click', () => location.reload());
+        };
+        window.setTimeout(showStartupError, 20000);
+      })();
+    </script>
   </body>
 </html>
