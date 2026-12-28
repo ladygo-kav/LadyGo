@@ -39,7 +39,7 @@ assert.ok(nativePlatform.includes("from 'expo-yandex-mapkit'") === false, 'Nativ
 assert.ok(mapNative.includes("from 'expo-yandex-mapkit'"), 'Android continues to use the native Yandex MapKit SDK');
 assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY'));
 assert.ok(mapWeb.includes('YANDEX_PROXY_BASE') && mapWeb.includes("requestYandexProxy('/geocode'") && mapWeb.includes("requestYandexProxy('/suggest'"), 'Web address lookup uses the server-side Yandex Geocoder and Geosuggest proxy');
-assert.ok(mapWeb.includes('maps.route') && mapWeb.includes('parseGeocoderV1') && mapWeb.includes('normalizeGeocoderV1'));
+assert.ok(mapWeb.includes('findDrivingRoutes') && mapWeb.includes('parseGeocoderV1') && mapWeb.includes('normalizeGeocoderV1'));
 assert.ok(mapWeb.includes('coordinateQuery') && mapWeb.includes("longitude.toFixed(6) + ',' + latitude.toFixed(6)") && mapWeb.includes('const coordinates = [latitude, longitude]'), 'Reverse GPS coordinates are translated to the Yandex Geocoder API longitude-latitude request order');
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('...(boundedBy ? { boundedBy } : {})') && app.includes("{ kind: 'locality', resultPageSize: 2 }") && app.includes('Address-to-coordinate geocoding is the primary path') && app.includes('lastGeocoderError') && app.includes('setAddressSearchError') && app.includes('домен ladygo-kav.ru'), 'Address search uses locality context, direct geocoding and visible API error reporting');
