@@ -1317,7 +1317,9 @@ export default function LadyGoApp() {
   const [adminOrders, setAdminOrders] = useState([]);
   const [adminLoading, setAdminLoading] = useState(false);
   const [adminApplications, setAdminApplications] = useState([]);
+  const [adminApplicationsError, setAdminApplicationsError] = useState('');
   const [adminDrivers, setAdminDrivers] = useState([]);
+  const [adminDriversError, setAdminDriversError] = useState('');
   const [supportSubject, setSupportSubject] = useState('');
   const [supportMessage, setSupportMessage] = useState('');
   const [supportSending, setSupportSending] = useState(false);
@@ -1328,6 +1330,7 @@ export default function LadyGoApp() {
   const adminTicketsInFlightRef = useRef(null);
   const [adminReplyDrafts, setAdminReplyDrafts] = useState({});
   const [adminAccounts, setAdminAccounts] = useState([]);
+  const [adminAccountsError, setAdminAccountsError] = useState('');
   const [adminEmailDraft, setAdminEmailDraft] = useState('');
   const [adminAccountsLoading, setAdminAccountsLoading] = useState(false);
   const [adminSelectedDriverId, setAdminSelectedDriverId] = useState(null);
@@ -2514,6 +2517,7 @@ export default function LadyGoApp() {
   const loadAdminApplications = useCallback(async () => {
     if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
     setAdminLoading(true);
+    setAdminApplicationsError('');
     try {
       const { data, error } = await supabase.from('driver_applications').select('*').order('created_at', { ascending: false }).limit(100);
       if (error) throw error;
@@ -2532,12 +2536,16 @@ export default function LadyGoApp() {
         };
       });
       setAdminApplications(withSignedPhotos);
-    } catch (e) { Alert.alert('Не удалось загрузить заявки', translateError(e)); }
-    finally { setAdminLoading(false); }
+      setAdminApplicationsError('');
+    } catch (e) {
+      setAdminApplicationsError(translateError(e));
+      console.warn('LadyGo admin application list refresh failed:', e?.message || e);
+    } finally { setAdminLoading(false); }
   }, [profile?.role]);
 
   const loadAdminDrivers = useCallback(async () => {
     if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
+    setAdminDriversError('');
     try {
       // The list stays intentionally lightweight: no storage signing, documents or trip history.
       const { data, error } = await supabase.rpc('ladygo_admin_list_live_drivers');
@@ -2575,7 +2583,9 @@ export default function LadyGoApp() {
         };
       });
       setAdminDrivers(compactRows);
+      setAdminDriversError('');
     } catch (e) {
+      setAdminDriversError(translateError(e));
       console.warn('LadyGo admin driver list refresh failed:', e?.message || e);
     }
   }, [profile?.role]);
@@ -2731,6 +2741,7 @@ export default function LadyGoApp() {
       return;
     }
     setAdminAccountsLoading(true);
+    setAdminAccountsError('');
     try {
       let result = null;
       let lastError = null;
@@ -2747,9 +2758,10 @@ export default function LadyGoApp() {
       }
       if (lastError) throw lastError;
       setAdminAccounts(Array.isArray(result?.data) ? result.data : []);
+      setAdminAccountsError('');
     } catch (e) {
+      setAdminAccountsError(translateError(e));
       console.warn('LadyGo admin accounts RPC failed:', e?.code || '', e?.message || e);
-      Alert.alert('Не удалось загрузить администраторов', translateError(e));
     } finally {
       setAdminAccountsLoading(false);
     }
@@ -4782,6 +4794,13 @@ export default function LadyGoApp() {
       {adminSection==='admins' && profile?.is_super_admin && <>
         <View style={st.rowBetween}><Text style={st.heading}>Управление администраторами</Text>{adminAccountsLoading&&<ActivityIndicator color={P.green}/>}</View>
         <Text style={st.muted}>Главный администратор назначает и снимает права. Максимум — 15 обычных администраторов. Пользователь должен сначала зарегистрироваться в LadyGo.</Text>
+        {adminAccountsError ? <View style={{backgroundColor:'#FFF5E8',borderRadius:13,padding:12,gap:8}}>
+          <Text style={{color:'#7A4B18',fontSize:12,fontWeight:'700'}}>Не удалось загрузить список: {adminAccountsError}</Text>
+          <TouchableOpacity onPress={loadAdminAccounts} disabled={adminAccountsLoading} style={{alignSelf:'flex-start',backgroundColor:'#E8F4EB',paddingHorizontal:13,paddingVertical:9,borderRadius:10}}>
+            <Text style={{color:P.green,fontWeight:'800'}}>{adminAccountsLoading ? 'Загрузка…' : 'Повторить'}</Text>
+          </TouchableOpacity>
+        </View> : null}
+        {!adminAccountsLoading && !adminAccountsError && adminAccounts.length === 0 ? <View style={st.emptyCard}><Text style={st.muted}>Администраторы пока не найдены.</Text></View> : null}
         <TextInput style={st.phoneInput} value={adminEmailDraft} onChangeText={setAdminEmailDraft} placeholder="Email или телефон зарегистрированного пользователя" autoCapitalize="none" keyboardType="default" maxLength={254}/>
         <TouchableOpacity style={st.adminApprove} onPress={()=>changeAdminAccess(adminEmailDraft.trim(),true)}><Text style={st.adminActionText}>Назначить администратором</Text></TouchableOpacity>
         {adminAccounts.map(item=><View key={item.user_id} style={st.adminApplicationCard}>
@@ -4791,6 +4810,12 @@ export default function LadyGoApp() {
       </>}
       {adminSection==='applications' && <>
         <View style={st.rowBetween}><Text style={st.heading}>Заявки на подключение</Text>{adminLoading&&<ActivityIndicator color={P.green}/>}</View>
+        {adminApplicationsError ? <View style={{backgroundColor:'#FFF5E8',borderRadius:13,padding:12,gap:8}}>
+          <Text style={{color:'#7A4B18',fontSize:12,fontWeight:'700'}}>Не удалось загрузить заявки: {adminApplicationsError}</Text>
+          <TouchableOpacity onPress={loadAdminApplications} disabled={adminLoading} style={{alignSelf:'flex-start',backgroundColor:'#E8F4EB',paddingHorizontal:13,paddingVertical:9,borderRadius:10}}>
+            <Text style={{color:P.green,fontWeight:'800'}}>{adminLoading ? 'Загрузка…' : 'Повторить'}</Text>
+          </TouchableOpacity>
+        </View> : null}
         {adminApplications.length===0 ? <View style={st.emptyCard}><IconTile size={56}><LineIcon name="user" size={25}/></IconTile><Text style={st.heading}>Заявок пока нет</Text><Text style={st.muted}>Новые анкеты кандидатов появятся здесь.</Text></View> :
           adminApplications.map(item=><View key={item.id} style={st.adminApplicationCard}>
             <View style={st.rowBetween}><Text style={st.adminApplicantName}>{item.full_name||'Без имени'}</Text><Text style={[st.adminStatus,item.status==='pending'?st.adminStatusPending:item.status==='approved'?st.adminStatusApproved:st.adminStatusRejected]}>{item.status==='pending'?'На проверке':item.status==='approved'?'Одобрена':'Отклонена'}</Text></View>
@@ -4813,6 +4838,12 @@ export default function LadyGoApp() {
       {adminSection==='drivers' && <>
         <View style={st.rowBetween}><Text style={st.heading}>Водители и их смены</Text><Text style={st.muted}>{adminDrivers.filter(x=>x.is_on_line).length} на линии · {adminDrivers.length} всего</Text></View>
         <Text style={st.muted}>Откройте карточку, чтобы увидеть контакты, фотографии, документы, историю и заработок.</Text>
+        {adminDriversError ? <View style={{backgroundColor:'#FFF5E8',borderRadius:13,padding:12,gap:8}}>
+          <Text style={{color:'#7A4B18',fontSize:12,fontWeight:'700'}}>Не удалось загрузить водителей: {adminDriversError}</Text>
+          <TouchableOpacity onPress={loadAdminDrivers} style={{alignSelf:'flex-start',backgroundColor:'#E8F4EB',paddingHorizontal:13,paddingVertical:9,borderRadius:10}}>
+            <Text style={{color:P.green,fontWeight:'800'}}>Повторить</Text>
+          </TouchableOpacity>
+        </View> : null}
         <View style={st.adminPeriodRow}>
           {[['24h','24 часа'],['7d','Неделя'],['30d','Месяц'],['all','Всё время']].map(([key,label])=><TouchableOpacity key={key} onPress={()=>{setAdminPeriod(key);if(adminSelectedDriverId)loadAdminDriverDetails(adminSelectedDriverId,key);}} style={[st.adminPeriodChip,adminPeriod===key&&st.adminPeriodChipActive]}><Text style={[st.adminPeriodText,adminPeriod===key&&st.adminPeriodTextActive]}>{label}</Text></TouchableOpacity>)}
         </View>
