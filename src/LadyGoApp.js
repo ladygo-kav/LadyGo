@@ -576,7 +576,7 @@ async function findAddresses(query, contextPoint) {
       const nearby = await withLocationTimeout(
         yandexSearchPoint({ latitude, longitude }, { kind: 'locality', resultPageSize: 2 }),
         'Yandex locality lookup timed out',
-        5000
+        2500
       );
       const locality = (Array.isArray(nearby) ? nearby : []).find(item => item?.name || item?.formattedAddress);
       contextAddress = String(locality?.formattedAddress || '').trim();
@@ -692,21 +692,27 @@ async function findAddresses(query, contextPoint) {
   // Address-to-coordinate geocoding is the primary path, not an optional
   // fallback behind Geosuggest. Try the raw input and city-qualified forms.
   const runGeocoderVariants = async list => {
-    for (const searchText of list) {
+    const batch = [...new Set(list)].slice(0, 3);
+    const responses = await Promise.all(batch.map(async searchText => {
       try {
-        const direct = await withLocationTimeout(
-          yandexSearchText(searchText, searchOptions),
-          'Yandex direct address geocoding timed out',
-          5000
-        );
-        for (const item of Array.isArray(direct) ? direct : []) addResolved(item, item?.name || addressPart || clean);
+        return {
+          searchText,
+          rows: await withLocationTimeout(
+            yandexSearchText(searchText, searchOptions),
+            'Yandex direct address geocoding timed out',
+            3200
+          )
+        };
       } catch (error) {
         lastGeocoderError = error;
         console.warn('LadyGo Yandex direct address geocoding failed:', searchText, error?.message || error);
-        const detail = String(error?.message || error || '');
-        if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) break;
+        return { searchText, rows: [] };
       }
-      if (found.size >= 10) break;
+    }));
+    for (const response of responses) {
+      for (const item of Array.isArray(response.rows) ? response.rows : []) {
+        addResolved(item, item?.name || addressPart || clean);
+      }
     }
   };
 
@@ -722,7 +728,7 @@ async function findAddresses(query, contextPoint) {
             ...(boundedBy ? { boundedBy } : {})
           }),
           'Yandex organization suggestions timed out',
-          5000
+          3000
         );
         for (const suggestion of (Array.isArray(suggestions) ? suggestions : []).slice(0, 8)) {
           let matches = [];
@@ -731,7 +737,7 @@ async function findAddresses(query, contextPoint) {
               matches = await withLocationTimeout(
                 yandexResolveURI(suggestion.uri, { resultPageSize: 2 }),
                 'Yandex organization URI lookup timed out',
-                4500
+                2500
               );
             } catch (error) {
               console.warn('LadyGo Yandex organization URI lookup failed:', error?.message || error);
@@ -742,7 +748,7 @@ async function findAddresses(query, contextPoint) {
               matches = await withLocationTimeout(
                 yandexSearchText(suggestion?.searchText || suggestion?.title || searchText, { resultPageSize: 4 }),
                 'Yandex organization geocoding timed out',
-                4500
+                2500
               );
             } catch (error) {
               console.warn('LadyGo Yandex organization geocoding failed:', error?.message || error);
@@ -775,7 +781,7 @@ async function findAddresses(query, contextPoint) {
         const suggestions = await withLocationTimeout(
           yandexSuggest(searchText, { resultPageSize: 8, ...(boundedBy ? { boundedBy } : {}) }),
           'Yandex address suggestions timed out',
-          4500
+          3000
         );
         for (const suggestion of (Array.isArray(suggestions) ? suggestions : []).slice(0, 8)) {
           let matches = [];
@@ -784,7 +790,7 @@ async function findAddresses(query, contextPoint) {
               matches = await withLocationTimeout(
                 yandexResolveURI(suggestion.uri, { resultPageSize: 2 }),
                 'Yandex suggestion URI lookup timed out',
-                4500
+                2500
               );
             } catch (error) {
               console.warn('LadyGo Yandex suggestion URI lookup failed:', error?.message || error);
@@ -795,7 +801,7 @@ async function findAddresses(query, contextPoint) {
               matches = await withLocationTimeout(
                 yandexSearchText(suggestion?.searchText || suggestion?.title || searchText, { resultPageSize: 4 }),
                 'Yandex suggestion geocoding timed out',
-                4500
+                2500
               );
             } catch (error) {
               console.warn('LadyGo Yandex suggestion geocoding failed:', error?.message || error);
@@ -2387,7 +2393,11 @@ export default function LadyGoApp() {
       setSuggestions([]);
       setAddressSearchError('');
       try {
-        const result = await findAddresses(searchText, contextPoint);
+        const result = await withLocationTimeout(
+          findAddresses(searchText, contextPoint),
+          'Поиск адреса не ответил за 10 секунд. Проверьте доступность сервисов Яндекса и повторите поиск.',
+          10000
+        );
         if (alive) {
           setSuggestions(result);
           setAddressSearchError('');
