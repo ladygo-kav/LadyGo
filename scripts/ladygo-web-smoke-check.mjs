@@ -18,7 +18,8 @@ const signOutMatch = app.match(/const signOut = async \(\) => \{([\s\S]*?)\n  \}
 assert.ok(signOutMatch, 'Account sign-out handler exists');
 assert.ok(signOutMatch[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Sign-out ends only the current Supabase session');
 assert.ok(!signOutMatch[1].includes('setAuthMode'), 'Sign-out does not call an undefined auth-mode setter');
-assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && signOutMatch[1].includes('setPasswordRecoveryMode(false)'), 'Sign-out resets stale authentication form modes');
+assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && !app.includes('setPasswordRecoveryMode'), 'Sign-out resets the remaining auth form modes and no recovery state exists');
+assert.ok(!app.includes('resetPasswordForEmail') && !app.includes('Забыли пароль?') && !app.includes('reset-password'), 'The shared web and native UI has no password-reset entry point or recovery flow');
 assert.ok(signOutMatch[1].includes('setProfile(null)') && signOutMatch[1].includes('setSession(null)'), 'Sign-out clears the active local identity');
 
 
@@ -61,7 +62,7 @@ assert.ok(app.includes('Скачать приложение') && app.includes('�
 assert.ok(app.includes('expandedMapHeight') && app.includes('0.60'), 'Passenger map is sized to approximately 60 percent of the available viewport');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
-assert.ok(read('public/sw.js').includes("ladygo-app-shell-v6"), 'The website refreshes the previous service-worker cache after the GPS and address-search update');
+assert.ok(read('public/sw.js').includes("ladygo-app-shell-v7"), 'The website refreshes the previous service-worker cache after the GPS and address-search update');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.36');
@@ -78,4 +79,4 @@ assert.ok(yandexWebAdapter.includes('Проверьте доступность a
 assert.ok(publicIndex.includes('id="ladygo-boot"') && publicIndex.includes('ladygo-boot-spinner'), 'The exported website displays a branded loading screen instead of a blank white page while JavaScript initializes');
 assert.ok(app.includes('auth bootstrap safety deadline reached') && app.includes("Auth bootstrap exceeded 8 seconds") && app.includes('clearTimeout(bootFailSafe)'), 'A stalled Supabase browser auth restore cannot leave the app behind an endless loading spinner');
 assert.ok(read('.github/workflows/ladygo-web.yml').includes('npx expo export --platform web --output-dir dist --clear') && !read('.github/workflows/ladygo-web.yml').includes('--no-minify'), 'Production web bundle is minified to reduce startup time on mobile networks');
-assert.ok(read('public/sw.js').includes('ladygo-app-shell-v6'), 'The new release invalidates the previous service-worker cache');
+assert.ok(read('public/sw.js').includes('ladygo-app-shell-v7'), 'The new release invalidates the previous service-worker cache');
