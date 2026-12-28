@@ -509,10 +509,10 @@ async function findAddresses(query, contextPoint) {
   if (clean.length < 2) return [];
 
   const parts = clean.split(/[,;]+/).map(part => part.trim()).filter(Boolean);
+  const looksLikeStreet = value => /\d|\b(ул\.?|улица|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|дом|д\.?|корп\.?|кв\.?)\b/i.test(value)
+    || /\b(ленина|мира|победы|гагарина|советская|октябрьская|пушкина|горького)\b/i.test(value);
   const firstPart = parts.length > 1 ? parts[0] : '';
   const lastPart = parts.length > 1 ? parts[parts.length - 1] : '';
-  const looksLikeStreet = value => /\d|\b(ул\.?|улица|пр\.?|проспект|пер\.?|переулок|ш\.?|шоссе|дом|д\.?|корп\.?|кв\.?)\b/i.test(value)
-    || /\b(ленина|мира|победы|гагарина|советская|октябрьская|пушкина)\b/i.test(value);
   const cityAtEnd = parts.length > 1 && lastPart && !looksLikeStreet(lastPart);
   const cityAtStart = parts.length > 1 && firstPart && !looksLikeStreet(firstPart) && looksLikeStreet(lastPart);
   const explicitCity = cityAtEnd ? lastPart : cityAtStart ? firstPart : '';
@@ -520,44 +520,86 @@ async function findAddresses(query, contextPoint) {
     ? (cityAtStart ? parts.slice(1).join(', ') : parts.slice(0, -1).join(', '))
     : clean;
 
-  // Yandex Geocoder often resolves Russian house numbers more reliably when
-  // the street type and house number are explicit ("улица Горького, 14").
   const houseMatch = addressPart.match(/^(?:(?:ул\.?|улица|пр-т|проспект|пр\.?|пер\.?|переулок)\s*)?(.+?)\s+(\d+[а-яёa-z]?(?:\/\d+)?(?:\s*(?:к\.?|корп\.?|стр\.?)\s*\d+[а-яёa-z]?)?)$/iu);
   const canonicalStreetAddress = houseMatch
-    ? 'улица ' + houseMatch[1].trim() + ', ' + houseMatch[2].trim()
+    ? 'улица ' + houseMatch[1].trim() + ', дом ' + houseMatch[2].trim()
     : '';
-
-  const variants = explicitCity
-    ? [clean, addressPart + ', ' + explicitCity,
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', ' + explicitCity + ', Россия'] : [])]
-    : [clean, clean + ', Россия',
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', Ставропольский край, Россия'] : [])];
 
   const latitude = Number(contextPoint?.latitude);
   const longitude = Number(contextPoint?.longitude);
   const hasContextPoint = Number.isFinite(latitude) && Number.isFinite(longitude)
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
-  // boundedBy is only a ranking hint in Yandex Geocoder, not a hard fence.
-  // This keeps "Горького 14" near the selected pickup instead of another city.
+
+  // Resolve the locality around the selected pickup/destination point first.
+  // This is what makes a short query such as "Горького 14" unambiguous without
+  // requiring the passenger to type the city every time.
+  let contextAddress = '';
+  let contextLocality = '';
+  if (hasContextPoint && !explicitCity) {
+    try {
+      const nearby = await withLocationTimeout(
+        yandexSearchPoint({ latitude, longitude }, { kind: 'locality', resultPageSize: 2 }),
+        'Yandex locality lookup timed out',
+        5000
+      );
+      const locality = (Array.isArray(nearby) ? nearby : []).find(item => item?.name || item?.formattedAddress);
+      contextAddress = String(locality?.formattedAddress || '').trim();
+      contextLocality = String(locality?.name || '').trim();
+      if (!contextLocality && contextAddress) {
+        contextLocality = contextAddress.split(',').map(part => part.trim()).find(part =>
+          /город|г\.|пос[её]лок|село|станиц|курорт/i.test(part)
+        ) || contextAddress.split(',')[0]?.trim() || '';
+      }
+    } catch (error) {
+      console.warn('LadyGo locality context lookup failed:', error?.message || error);
+    }
+  }
+
+  const regionSuffix = contextAddress
+    ? contextAddress.split(',').slice(1).join(',').trim()
+    : '';
+  const citySuffix = explicitCity || contextLocality;
+  const variants = [];
+  const addVariant = value => {
+    const normalized = String(value || '').replace(/\s+/g, ' ').replace(/,\s*,/g, ',').trim().replace(/^,|,$/g, '');
+    if (normalized && !variants.includes(normalized)) variants.push(normalized);
+  };
+  addVariant(clean);
+  if (explicitCity) {
+    addVariant(addressPart + ', ' + explicitCity);
+    addVariant(addressPart + ', ' + explicitCity + ', Россия');
+  } else if (citySuffix) {
+    addVariant(addressPart + ', ' + citySuffix);
+    addVariant(addressPart + ', ' + citySuffix + (regionSuffix ? ', ' + regionSuffix : '') + ', Россия');
+  }
+  addVariant(clean + ', Россия');
+  if (canonicalStreetAddress) {
+    addVariant(canonicalStreetAddress + (citySuffix ? ', ' + citySuffix : ', Ставропольский край') + ', Россия');
+    addVariant(addressPart + ', Кисловодск, Ставропольский край, Россия');
+    addVariant(addressPart + ', Пятигорск, Ставропольский край, Россия');
+    addVariant(addressPart + ', Ессентуки, Ставропольский край, Россия');
+    addVariant(addressPart + ', Железноводск, Ставропольский край, Россия');
+    addVariant(addressPart + ', Минеральные Воды, Ставропольский край, Россия');
+    addVariant(addressPart + ', Ставрополь, Россия');
+  }
+
+  // boundedBy only ranks local matches; it never excludes addresses outside it.
   const boundedBy = hasContextPoint && !explicitCity ? [
     [Math.max(-90, latitude - 0.30), Math.max(-180, longitude - 0.35)],
     [Math.min(90, latitude + 0.30), Math.min(180, longitude + 0.35)]
   ] : undefined;
-  const searchOptions = {
-    resultPageSize: 10,
-    ...(boundedBy ? { boundedBy } : {})
-  };
+  const searchOptions = { resultPageSize: 10, ...(boundedBy ? { boundedBy } : {}) };
   const found = new Map();
 
-  const addResolved = (item, point, fallbackLabel, fallbackDetail) => {
-    const resolvedPoint = point?.point || point;
+  const addResolved = (item, fallbackLabel, fallbackDetail) => {
+    const resolvedPoint = item?.point || item;
     const resultLatitude = Number(resolvedPoint?.latitude);
     const resultLongitude = Number(resolvedPoint?.longitude);
     if (!Number.isFinite(resultLatitude) || !Number.isFinite(resultLongitude)
       || Math.abs(resultLatitude) > 90 || Math.abs(resultLongitude) > 180) return;
     const key = resultLatitude.toFixed(5) + ':' + resultLongitude.toFixed(5);
     const label = String(item?.title || item?.name || item?.label || fallbackLabel || clean).trim();
-    const detail = String(item?.subtitle || item?.formattedAddress || fallbackDetail || '').trim();
+    const detail = String(item?.formattedAddress || item?.subtitle || fallbackDetail || '').trim();
     const entry = {
       id: 'yandex:' + key,
       label,
@@ -566,92 +608,75 @@ async function findAddresses(query, contextPoint) {
       longitude: resultLongitude
     };
     const previous = found.get(key);
-    // Keep the most complete display name if the same point came from
-    // Geosuggest and from direct Geocoder fallback.
     if (!previous || (!previous.detail && entry.detail) || (previous.label === clean && entry.label !== clean)) {
       found.set(key, entry);
     }
   };
 
-  for (const searchText of [...new Set(variants)]) {
-    let suggestions = [];
+  // Address-to-coordinate geocoding is the primary path, not an optional
+  // fallback behind Geosuggest. Try the raw input and city-qualified forms.
+  for (const searchText of variants) {
     try {
-      // Do not constrain results to the phone's GPS; use the selected route
-      // point only as a soft ranking hint for local addresses.
-      suggestions = await withLocationTimeout(
-        yandexSuggest(searchText, {
-          types: ['geo'], suggestWords: false, resultPageSize: 10,
-          ...(boundedBy ? { boundedBy } : {})
-        }),
-        'Yandex address suggestions timed out',
-        6000
+      const direct = await withLocationTimeout(
+        yandexSearchText(searchText, searchOptions),
+        'Yandex direct address geocoding timed out',
+        7000
       );
+      for (const item of Array.isArray(direct) ? direct : []) addResolved(item, item?.name || addressPart || clean);
     } catch (error) {
-      console.warn('LadyGo Yandex Geosuggest unavailable; using Geocoder:', error?.message || error);
-    }
-
-    const items = (Array.isArray(suggestions) ? suggestions : []).slice(0, 8);
-    const resolvedItems = await Promise.all(items.map(async item => {
-      let matches = [];
-      if (item?.uri) {
-        try {
-          matches = await withLocationTimeout(
-            yandexResolveURI(item.uri, { ...searchOptions, resultPageSize: 2 }),
-            'Yandex suggestion lookup timed out',
-            6000
-          );
-        } catch (error) {
-          console.warn('LadyGo Yandex suggestion URI lookup failed:', error?.message || error);
-        }
-      }
-      if (!Array.isArray(matches) || !matches.length) {
-        try {
-          matches = await withLocationTimeout(
-            yandexSearchText(item?.searchText || item?.title || searchText, { ...searchOptions, resultPageSize: 3 }),
-            'Yandex suggestion geocoding timed out',
-            6000
-          );
-        } catch (error) {
-          console.warn('LadyGo Yandex suggestion geocoding failed:', error?.message || error);
-        }
-      }
-      return { item, matches: Array.isArray(matches) ? matches : [] };
-    }));
-
-    for (const { item, matches } of resolvedItems) {
-      for (const match of matches.slice(0, 2)) {
-        addResolved(
-          { ...match, title: item?.title || match?.title || match?.name,
-            subtitle: item?.subtitle || match?.subtitle },
-          match?.point || match,
-          addressPart || clean,
-          match?.formattedAddress
-        );
-      }
-    }
-
-    // Geosuggest is an optional convenience layer; direct Yandex Geocoder
-    // remains the authoritative fallback for address-to-coordinate lookup.
-    if (found.size < 10) {
-      try {
-        const direct = await withLocationTimeout(
-          yandexSearchText(searchText, searchOptions),
-          'Yandex direct geocoding timed out',
-          7000
-        );
-        for (const item of Array.isArray(direct) ? direct : []) {
-          addResolved(item, item?.point || item, item?.name || addressPart || clean, item?.formattedAddress);
-        }
-      } catch (error) {
-        console.warn('LadyGo Yandex direct geocoding failed:', searchText, error?.message || error);
-      }
+      console.warn('LadyGo Yandex direct address geocoding failed:', searchText, error?.message || error);
     }
     if (found.size >= 10) break;
   }
 
+  // Geosuggest improves typing UX but is never allowed to block direct
+  // geocoding or make a valid address disappear when its optional key fails.
+  if (!found.size) {
+    for (const searchText of variants.slice(0, 3)) {
+      try {
+        const suggestions = await withLocationTimeout(
+          yandexSuggest(searchText, { resultPageSize: 8, ...(boundedBy ? { boundedBy } : {}) }),
+          'Yandex address suggestions timed out',
+          4500
+        );
+        for (const suggestion of (Array.isArray(suggestions) ? suggestions : []).slice(0, 8)) {
+          let matches = [];
+          if (suggestion?.uri) {
+            try {
+              matches = await withLocationTimeout(
+                yandexResolveURI(suggestion.uri, { resultPageSize: 2 }),
+                'Yandex suggestion URI lookup timed out',
+                4500
+              );
+            } catch (error) {
+              console.warn('LadyGo Yandex suggestion URI lookup failed:', error?.message || error);
+            }
+          }
+          if (!matches.length) {
+            try {
+              matches = await withLocationTimeout(
+                yandexSearchText(suggestion?.searchText || suggestion?.title || searchText, { resultPageSize: 4 }),
+                'Yandex suggestion geocoding timed out',
+                4500
+              );
+            } catch (error) {
+              console.warn('LadyGo Yandex suggestion geocoding failed:', error?.message || error);
+            }
+          }
+          for (const item of matches) addResolved({
+            ...item,
+            title: item?.name || suggestion?.title,
+            formattedAddress: item?.formattedAddress || suggestion?.subtitle
+          }, addressPart || clean);
+        }
+        if (found.size) break;
+      } catch (error) {
+        console.warn('LadyGo Yandex Geosuggest unavailable:', error?.message || error);
+      }
+    }
+  }
+
   const results = [...found.values()];
-  // When the user did not specify a city, prioritize results nearest to the
-  // existing route point. Explicit city names always take precedence.
   if (hasContextPoint && !explicitCity) {
     results.sort((a, b) => distanceBetweenCoordinatesKm(a, contextPoint)
       - distanceBetweenCoordinatesKm(b, contextPoint));
