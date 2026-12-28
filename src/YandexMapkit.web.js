@@ -361,7 +361,6 @@ export async function searchPoint(point, options = {}) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
   const coordinates = [latitude, longitude];
-  const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 5));
   // One coordinate request per precision. The previous nested loops repeated
