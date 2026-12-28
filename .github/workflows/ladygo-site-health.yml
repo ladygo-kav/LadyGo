@@ -226,9 +226,17 @@ jobs:
           const browser = await chromium.launch({ headless: true });
           const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
           const errors = [];
+          const yandexHttpErrors = [];
           page.on('pageerror', error => errors.push('PAGE ERROR: ' + error.message));
           page.on('console', message => { if (message.type() === 'error') errors.push('CONSOLE: ' + message.text()); });
           page.on('requestfailed', request => errors.push('REQUEST FAILED: ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
+          page.on('response', response => {
+            const url = new URL(response.url());
+            if ((url.hostname === 'api-maps.yandex.ru' || url.hostname.endsWith('.yandex.ru'))
+              && response.status() >= 400) {
+              yandexHttpErrors.push({ status: response.status(), host: url.hostname, path: url.pathname });
+            }
+          });
           try {
             const response = await page.goto('https://ladygo-kav.ru/', { waitUntil: 'domcontentloaded', timeout: 45000 });
             if (!response || response.status() !== 200) throw new Error('Homepage did not return HTTP 200.');
@@ -293,10 +301,10 @@ jobs:
             });
             console.log('YANDEX_GEOCODER_STATE=' + JSON.stringify(geocoder));
             if (geocoder.typedCity.count < 1) {
-              throw new Error('Yandex Geocoder could not resolve Пятигорск: ' + JSON.stringify(geocoder.typedCity) + '. Check the Geocoder product and production key restrictions.');
+              throw new Error('Yandex Geocoder could not resolve Пятигорск: ' + JSON.stringify(geocoder.typedCity) + '; Yandex HTTP errors: ' + JSON.stringify(yandexHttpErrors) + '. Check Geocoder activation and production key restrictions.');
             }
             if (geocoder.reverseGps.count < 1) {
-              throw new Error('Yandex reverse geocoding failed for [latitude, longitude]: ' + JSON.stringify(geocoder.reverseGps));
+              throw new Error('Yandex reverse geocoding failed for [latitude, longitude]: ' + JSON.stringify(geocoder.reverseGps) + '; Yandex HTTP errors: ' + JSON.stringify(yandexHttpErrors));
             }
           } finally {
             await browser.close();
