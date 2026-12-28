@@ -583,10 +583,10 @@ async function reverseGeocodeAddress(point) {
     ));
     const rows = lookups.flatMap(result => result.status === 'fulfilled' && Array.isArray(result.value)
       ? result.value : []);
-    const detailPattern = /(?:ул\\.?|улица|проспект|пр-т|пер\\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\\.?|корпус|корп\\.?|строение|стр\\.?)/i;
+    const detailPattern = /(?:ул\.?|улица|проспект|пр-т|пер\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\.?|корпус|корп\.?|строение|стр\.?)/i;
     const detailed = rows.find(result => {
       const value = String(result?.formattedAddress || result?.name || '').trim();
-      return detailPattern.test(value) || /(?:^|[,\\s])\\d+[а-яёa-z]?(?:\\/\\d+)?(?:$|[,\\s])/iu.test(value);
+      return detailPattern.test(value) || /(?:^|[,\s])\d+[а-яёa-z]?(?:\/\d+)?(?:$|[,\s])/iu.test(value);
     });
     if (detailed) {
       const address = formatStreetFirstAddress(detailed);
