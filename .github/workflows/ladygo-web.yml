@@ -53,6 +53,8 @@ jobs:
         run: npx expo export --platform web --output-dir dist --clear
         env:
           EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY }}
+      - name: Prepare resilient Cloudflare-first bundle delivery
+        run: node scripts/prepare-ladygo-web-assets.mjs dist/index.html
       - name: Verify static site files
         shell: bash
         run: |
@@ -83,6 +85,12 @@ jobs:
           if ! grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download' dist/download.html; then
             echo "::error::The exported download page does not point to the direct LadyGo APK Worker."
             grep -n 'LadyGo.apk\|download' dist/download.html | head -20 || true
+            exit 1
+          fi
+          if ! grep -Fq 'data-bundle-path="/_expo/static/js/web/' dist/index.html \
+            || ! grep -Fq 'https://ladygo-api.nasral08-16.workers.dev/app-static/_expo/static/css/' dist/index.html; then
+            echo "::error::The web bundle is not configured for Cloudflare-first delivery with same-origin fallback."
+            grep -E 'ladygo-bundle-loader|_expo/static/css' dist/index.html || true
             exit 1
           fi
       - name: Run web parity checks
