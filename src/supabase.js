@@ -112,24 +112,25 @@ const fetchWithTimeout = async (input, init = {}) => {
       // as JSON and report "Unexpected token <".
       const isAuthEndpoint = /\/auth\/v1\//i.test(requestUrl);
       const isAuthExchange = isAuthEndpoint || safePhonePasswordLogin;
+      const isSafeRead = ['GET', 'HEAD', 'OPTIONS'].includes(method);
       const responseContentType = String(response.headers.get('content-type') || '').toLowerCase();
-      // Some Pages/CDN error handlers return an HTML document with a misleading
-      // content-type (or even HTTP 200). Inspect a clone of every Auth response
-      // so Supabase never tries to parse an edge/CDN error page as JSON.
+      // A broken proxy can return an HTML 403/404 page for a profile GET.
+      // Inspect safe reads as well as Auth exchanges and fail over before the
+      // Supabase SDK tries to parse the gateway page as JSON.
       let htmlBodyResponse = false;
-      if (isAuthExchange) {
+      if (isAuthExchange || isSafeRead) {
         try {
           const preview = (await response.clone().text()).slice(0, 512);
           htmlBodyResponse = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(preview);
         } catch (_) {}
       }
-      const gatewayHtmlResponse = isAuthExchange
+      const gatewayHtmlResponse = (isAuthExchange || isSafeRead)
         && (responseContentType.includes('text/html') || htmlBodyResponse);
-      const authRouteFallback = isAuthExchange && (response.status === 403 || response.status === 404);
+      const routeFallback = retryable && (response.status === 403 || response.status === 404);
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      const shouldFailOver = gatewayHtmlResponse
-        || (retryable && (authRouteFallback || retryableTransientResponse));
+      const shouldFailOver = gatewayHtmlResponse || routeFallback
+        || (retryable && retryableTransientResponse);
       if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
