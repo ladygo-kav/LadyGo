@@ -2716,10 +2716,23 @@ export default function LadyGoApp() {
     }
     setAdminAccountsLoading(true);
     try {
-      const { data, error } = await supabase.rpc('ladygo_list_admins');
-      if (error) throw error;
-      setAdminAccounts(Array.isArray(data) ? data : []);
+      let result = null;
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        result = await supabase.rpc('ladygo_list_admins');
+        if (!result.error) { lastError = null; break; }
+        lastError = result.error;
+        const code = String(lastError.code || '');
+        const status = Number(lastError.status || lastError.statusCode || 0);
+        const permanent = status === 401 || status === 403 || code === '42501'
+          || code === 'PGRST202' || /недостаточно прав|permission denied/i.test(String(lastError.message || ''));
+        if (permanent || attempt === 2) break;
+        await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
+      }
+      if (lastError) throw lastError;
+      setAdminAccounts(Array.isArray(result?.data) ? result.data : []);
     } catch (e) {
+      console.warn('LadyGo admin accounts RPC failed:', e?.code || '', e?.message || e);
       Alert.alert('Не удалось загрузить администраторов', translateError(e));
     } finally {
       setAdminAccountsLoading(false);
