@@ -49,7 +49,9 @@ assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка 
 assert.ok(read('public/sw.js').includes('ladygo-app-shell-v16'), 'Address search update invalidates the previous browser app shell cache');
 assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
 assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
-assert.ok(!mapWeb.includes('suggest_apikey=') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY'), 'Geocoder and Geosuggest credentials are not exposed in the browser bundle');
+assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY'), 'Only the referrer-restricted browser Geosuggest key is loaded client-side; the server Geocoder secret stays private');
+assert.ok(mapWeb.includes('maps.geocode(query, jsOptions)') && mapWeb.includes('searchWithYandexControl(maps, query, options)') && mapWeb.includes('server geocoder unavailable; trying official browser API'), 'Browser address search has an official Yandex JS API fallback when the secured Worker has no server secret');
+assert.ok(mapWeb.includes('maps.suggest(text') && mapWeb.includes('server suggestions unavailable; trying official browser API'), 'Browser address suggestions fall back to official Yandex JS Geosuggest');
 assert.ok(mapWeb.includes('findDrivingRoutes') && mapWeb.includes('maps.route'), 'Web routing uses the official Yandex Maps JavaScript API');
 assert.ok(webPlatform.includes('navigator.geolocation') && webPlatform.includes('window.Notification'));
 assert.ok(app.includes("Platform.OS === 'web' && data.role === 'driver'"), 'Driver web sessions are rejected');
