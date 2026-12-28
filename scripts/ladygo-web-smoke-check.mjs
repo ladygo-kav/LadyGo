@@ -43,6 +43,7 @@ assert.ok(mapWeb.includes('const coordinates = [latitude, longitude]') && mapWeb
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('boundedBy ? { boundedBy }'), 'Address search uses the selected route point as a soft locality ranking hint');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
+assert.ok(app.includes("{ kind: 'locality', resultPageSize: 3 }") && app.includes('const searchCity = explicitCity || contextLocality'), 'Web address search resolves the city around the opposite route endpoint before geocoding a short address');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка на карте ('), 'Unresolved reverse geocoding does not expose raw coordinates as an address');
 assert.ok(read('public/sw.js').includes('ladygo-app-shell-v8'), 'Address search update invalidates the previous browser app shell cache');
 assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
