@@ -194,12 +194,10 @@ async function handle(request, env) {
   const origin = request.headers.get("origin");
   const corsHeaders = cors(origin);
 
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
-    return new Response("Origin not allowed", {
-      status: 403,
-      headers: { "cache-control": "no-store", "vary": "Origin" }
-    });
-  }
+  // CORS is enforced by withholding Access-Control-Allow-Origin for origins
+  // outside the allowlist. Do not return an HTTP 403 from this gateway: browsers
+  // mislabelled it as a Supabase permission/account failure. Supabase JWT + RLS
+  // remain the actual authorization controls.
 
   if (incoming.pathname === "/healthz") {
     return new Response("ok", { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
