@@ -166,14 +166,14 @@ async function requestYandexProxy(path, params) {
         error.status = response.status;
         error.code = payload?.code || payload?.error;
         lastError = error;
-        if ([400, 401, 403, 404, 405, 410].includes(response.status)) throw error;
+        if ([400, 401, 405, 410].includes(response.status)) throw error;
         continue;
       }
       return payload;
     } catch (error) {
       lastError = error;
       console.warn('LadyGo Yandex proxy route failed:', base, error?.message || error);
-      if ([400, 401, 403, 404, 405, 410].includes(Number(error?.status))) throw error;
+      if ([400, 401, 405, 410].includes(Number(error?.status))) throw error;
     }
   }
   throw lastError || new Error('All LadyGo Yandex API routes are unavailable');
