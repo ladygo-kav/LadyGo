@@ -31,7 +31,6 @@ function loadMapsApi() {
     script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong'
       + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
     script.async = true;
-    script.crossOrigin = 'anonymous';
     script.onload = () => {
       if (!window.ymaps) { finishWithError('Скрипт Яндекс Карт загрузился, но API не инициализировалось. Проверьте ключ JavaScript API.'); return; }
       try {
@@ -137,7 +136,7 @@ function normalizeGeocoderFeature(feature) {
 }
 
 const YANDEX_PROXY_BASES = [
-  'https://api.ladygo-kav.ru/yandex',
+  'https://ladygo-kav.ru/api/yandex',
   'https://ladygo-api.nasral08-16.workers.dev/yandex'
 ];
 
