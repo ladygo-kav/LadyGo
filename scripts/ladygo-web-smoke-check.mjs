@@ -61,7 +61,7 @@ assert.ok(app.includes("Platform.OS === 'web' && data.role === 'driver'"), 'Driv
 assert.ok(app.includes("Platform.OS !== 'web' && tab === 'driver'"), 'Driver workspace is not shown on website');
 assert.ok(app.includes("Platform.OS !== 'web' && tab === 'apply'"), 'Driver application form is not shown on website');
 assert.ok(app.includes("Platform.OS !== 'web' && profile?.role === 'passenger'"), 'Become-a-driver option is hidden from the web profile');
-assert.ok(app.includes("tab === 'admin' && (profile?.role === 'admin'"), 'Admin workspace remains present');
+assert.ok(app.includes("tab === 'admin' && isCurrentAdmin") && app.includes("const isCurrentAdmin = Boolean(session?.user?.id && profile?.id === session.user.id"), 'Admin workspace is present and bound to the verified active session identity');
 assert.ok(app.includes("event: 'INSERT', schema: 'public', table: 'notifications'"), 'Browser notification events use Supabase Realtime');
 assert.ok(supabase.includes('detectSessionInUrl: Platform.OS === \'web\''));
 assert.ok(supabase.includes("storage: Platform.OS === 'web' ? undefined : AsyncStorage"));
