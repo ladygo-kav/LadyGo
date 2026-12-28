@@ -76,7 +76,7 @@ assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'),
 assert.ok(read('public/sw.js').includes("ladygo-app-shell-v17"), 'The website refreshes the previous service-worker cache after the Yandex address-search update');
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
-assert.equal(publicUpdatePolicy.minimumVersion, '1.17.57');
+assert.equal(publicUpdatePolicy.minimumVersion, '1.17.58');
 assert.equal(publicUpdatePolicy.downloadUrl, 'https://ladygo-api.nasral08-16.workers.dev/supabase/functions/v1/ladygo-apk-download');
 assert.ok(!index.includes('ladygo.pages.dev') && index.includes('https://ladygo-kav.ru/'), 'Web metadata is canonical to ladygo-kav.ru, not pages.dev');
 assert.ok(publicIndex.includes('%WEB_TITLE%') && publicIndex.includes('https://ladygo-kav.ru/') && publicIndex.includes('ladygo-kav.ru/og-cover.svg') && publicIndex.includes('/manifest.webmanifest'), 'Expo Metro uses the public HTML template with the LadyGo title, canonical domain, social image and PWA metadata');
