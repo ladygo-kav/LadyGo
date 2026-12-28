@@ -1,7 +1,3 @@
-# Official LadyGo website
 User-agent: *
 Allow: /
 Sitemap: https://ladygo-kav.ru/sitemap.xml
-
-# deployment-check
-# live-deploy
