@@ -116,10 +116,11 @@ export async function searchPoint(point, options = {}) {
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
   // Prefer a concrete house address; if the point is not inside a mapped
   // building, step back to street and then locality instead of returning no name.
+  const coordinates = [latitude, longitude];
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   for (const kind of kinds) {
     try {
-      const matches = await geocode([latitude, longitude], {
+      const matches = await geocode(coordinates, {
         ...options,
         kind,
         resultPageSize: Math.max(2, Number(options.resultPageSize || 4))
