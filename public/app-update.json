@@ -1,7 +1,7 @@
 {
   "enabled": true,
   "minimumVersion": "1.17.36",
-  "policyRevision": "1.17.54-1",
+  "policyRevision": "1.17.55-1",
   "title": "Обновите приложение",
   "message": "Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.",
   "downloadUrl": "https://github.com/ladygo-kav/LadyGo/releases/latest/download/LadyGo.apk"
