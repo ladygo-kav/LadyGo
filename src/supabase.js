@@ -105,8 +105,6 @@ const fetchWithTimeout = async (input, init = {}) => {
     try {
       const requestInput = isRequest ? new Request(targetUrl, input.clone()) : targetUrl;
       const response = await fetch(requestInput, { ...init, signal: controller.signal });
-      const authRouteFallback = (safePasswordLogin || safePhonePasswordLogin || safeSignUp)
-        && (response.status === 403 || response.status === 404);
       // Auth endpoints must return JSON. A proxy/CDN error page (including
       // HTTP 200 HTML) is a routing failure, not an Auth response. Try the
       // remaining official gateways instead of letting supabase-js parse HTML
@@ -115,9 +113,11 @@ const fetchWithTimeout = async (input, init = {}) => {
       const responseContentType = String(response.headers.get('content-type') || '').toLowerCase();
       const gatewayHtmlResponse = isAuthExchange && responseContentType.includes('text/html');
       const authRouteFallback = isAuthExchange && (response.status === 403 || response.status === 404);
+      const gatewayHtmlNotFound = response.status === 404 && responseContentType.includes('text/html');
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      const shouldFailOver = gatewayHtmlResponse || (retryable && (authRouteFallback || retryableTransientResponse));
+      const shouldFailOver = gatewayHtmlResponse || gatewayHtmlNotFound
+        || (retryable && (authRouteFallback || retryableTransientResponse));
       if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
