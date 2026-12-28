@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const indexPath = process.argv[2] || 'dist/index.html';
-const workerBase = 'https://ladygo-api.nasral08-16.workers.dev/app-static';
+const workerBase = 'https://api.ladygo-kav.ru/app-static';
 let html = readFileSync(indexPath, 'utf8');
 
 const scriptPattern = /<script\s+src="([^"]*\/_expo\/static\/js\/web\/[^"]+\.js)"\s+defer><\/script>/;
@@ -33,7 +33,7 @@ const loader = `<script id="ladygo-bundle-loader" data-bundle-path="${bundlePath
 (function () {
   var workerBase = '${workerBase}';
   var bundlePath = '${bundlePath}';
-  var sources = [workerBase + bundlePath, bundlePath];
+  var sources = [workerBase + bundlePath, 'https://ladygo-api.nasral08-16.workers.dev/app-static' + bundlePath, bundlePath];
   var root = document.getElementById('root');
 
   function showFailure() {
