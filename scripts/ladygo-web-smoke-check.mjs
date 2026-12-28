@@ -41,7 +41,7 @@ assert.ok(mapWeb.includes('api-maps.yandex.ru/2.1/') && mapWeb.includes('EXPO_PU
 assert.ok(mapWeb.includes('maps.geocode') && mapWeb.includes('maps.suggest') && mapWeb.includes('maps.route'));
 assert.ok(mapWeb.includes('const geocoderCoordinates = [longitude, latitude]') && mapWeb.includes('geocode(geocoderCoordinates') && mapWeb.includes('const coordinateText = longitude.toFixed(6)'), 'Reverse geocoding uses Yandex Geocoder longitude-latitude order while map points remain latitude-longitude');
 assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding progressively resolves house, street, and locality labels');
-assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('boundedBy ? { boundedBy }'), 'Address search uses the selected route point as a soft locality ranking hint');
+assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('...(boundedBy ? { boundedBy } : {})') && app.includes("{ kind: 'locality', resultPageSize: 2 }") && app.includes('Address-to-coordinate geocoding is the primary path'), 'Address search uses the selected route point as a soft locality ranking hint');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка на карте ('), 'Unresolved reverse geocoding does not expose raw coordinates as an address');
 assert.ok(read('public/sw.js').includes('ladygo-app-shell-v10'), 'Address search update invalidates the previous browser app shell cache');
