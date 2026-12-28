@@ -18,7 +18,8 @@ const signOutMatch = app.match(/const signOut = async \(\) => \{([\s\S]*?)\n  \}
 assert.ok(signOutMatch, 'Account sign-out handler exists');
 assert.ok(signOutMatch[1].includes("supabase.auth.signOut({ scope: 'local' })"), 'Sign-out ends only the current Supabase session');
 assert.ok(!signOutMatch[1].includes('setAuthMode'), 'Sign-out does not call an undefined auth-mode setter');
-assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && signOutMatch[1].includes('setPasswordRecoveryMode(false)'), 'Sign-out resets stale authentication form modes');
+assert.ok(signOutMatch[1].includes('setRegister(false)') && signOutMatch[1].includes('setLoginWithEmail(false)') && !app.includes('setPasswordRecoveryMode'), 'Sign-out resets the remaining auth form modes and no recovery state exists');
+assert.ok(!app.includes('resetPasswordForEmail') && !app.includes('Забыли пароль?') && !app.includes('reset-password'), 'The shared web and native UI has no password-reset entry point or recovery flow');
 assert.ok(signOutMatch[1].includes('setProfile(null)') && signOutMatch[1].includes('setSession(null)'), 'Sign-out clears the active local identity');
 
 
