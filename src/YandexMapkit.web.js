@@ -28,7 +28,8 @@ function loadMapsApi() {
     ), 20000);
     // Map rendering uses the browser Maps JS key only. Address search is
     // routed through LadyGo's server-side Geocoder and Geosuggest secrets.
-    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong';
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong'
+      + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
     script.async = true;
     script.crossOrigin = 'anonymous';
     script.onload = () => {
