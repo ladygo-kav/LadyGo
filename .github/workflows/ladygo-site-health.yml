@@ -267,10 +267,27 @@ jobs:
             if (!bundleResponse.ok()) throw new Error('Production Expo bundle could not be fetched for Yandex key check.');
             const bundle = await bundleResponse.text();
             const keyMatch = bundle.match(/api-maps\.yandex\.ru\/2\.1\/\?apikey='\s*\+\s*encodeURIComponent\("([^"]+)"\)/);
+            if (!keyMatch) throw new Error('Could not locate the Yandex JS API key in production bundle.');
+            const directHttpUrl = 'https://geocode-maps.yandex.ru/v1/?apikey='
+              + encodeURIComponent(keyMatch[1])
+              + '&geocode=' + encodeURIComponent('Пятигорск, Россия')
+              + '&lang=ru_RU&format=json&results=1';
+            const directHttpResponse = await page.context().request.get(directHttpUrl, {
+              headers: { Referer: 'https://ladygo-kav.ru/' },
+              timeout: 20000
+            });
+            const directHttpBody = (await directHttpResponse.text()).slice(0, 900);
+            console.log('YANDEX_HTTP_GEOCODER=' + JSON.stringify({
+              status: directHttpResponse.status(),
+              body: directHttpBody
+            }));
             const suggestKeyMatch = bundle.match(/suggest_apikey="\+encodeURIComponent\("([^"]+)"\)/);
             if (!keyMatch || !suggestKeyMatch) throw new Error('Could not locate both public Yandex Maps and Geosuggest keys in the production bundle.');
             if (!await page.evaluate(() => Boolean(window.ymaps))) {
               await page.addScriptTag({ url: 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(keyMatch[1]) + '&lang=ru_RU&suggest_apikey=' + encodeURIComponent(suggestKeyMatch[1]) });
+            }
+            if (!directHttpResponse.ok()) {
+              throw new Error('Yandex HTTP Geocoder returned HTTP ' + directHttpResponse.status() + ': ' + directHttpBody);
             }
             const geocoder = await page.evaluate(async () => {
               await new Promise((resolve, reject) => {

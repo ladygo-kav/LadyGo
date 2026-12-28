@@ -683,7 +683,10 @@ async function findAddresses(query, contextPoint) {
   if (!found.size && lastGeocoderError) {
     const detail = String(lastGeocoderError?.message || lastGeocoderError || '').trim();
     if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) {
-      throw new Error('Доступ к Яндекс Геокодеру не активирован для ключа сайта. Подключите продукт «Геокодер» в Кабинете разработчика Яндекса.');
+      throw new Error('Яндекс отклонил запрос адреса. В Кабинете разработчика проверьте, что продукт «Геокодер» подключён и активен для ключа сайта, а в ограничениях разрешён Referer https://ladygo-kav.ru.');
+    }
+    if (/scriptError|geocoder|service.*unavailable|timeout/i.test(detail)) {
+      throw new Error('Яндекс не выполнил поиск адреса. Проверьте в Кабинете разработчика: активен ли продукт «Геокодер» и разрешён ли домен ladygo-kav.ru для тарифицируемых запросов. Карта может отображаться даже при отключённом Геокодере.');
     }
     throw new Error('Яндекс Геокодер не ответил на поиск адреса. Проверьте доступность API и настройки ключа сайта.');
   }
