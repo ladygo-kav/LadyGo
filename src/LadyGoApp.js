@@ -1916,6 +1916,10 @@ export default function LadyGoApp() {
           accuracy: Location.Accuracy.High, timeInterval: 12000, distanceInterval: 40
         }, async position => {
           if (!alive) return;
+          // Location callbacks can fire after an auth token expires or the user signs out.
+          // Re-check the active session immediately before every authenticated heartbeat.
+          const { data: authState, error: authError } = await supabase.auth.getSession();
+          if (!alive || authError || authState?.session?.user?.id !== session?.user?.id) return;
           setDriverLocation({ latitude: position.coords.latitude, longitude: position.coords.longitude, heading: position.coords.heading });
           const { error } = await supabase.rpc('ladygo_driver_heartbeat', {
             p_is_online: true,
