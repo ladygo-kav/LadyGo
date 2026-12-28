@@ -154,7 +154,7 @@ jobs:
           fi
 
           UPDATE_POLICY="$(curl -fsS --retry 2 --retry-delay 2 --max-time 25 https://ladygo-kav.ru/app-update.json 2>&1)"
-          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"' >/dev/null; then
+          if [ $? -eq 0 ] && printf '%s' "$UPDATE_POLICY" | jq -e '.enabled == true and (.minimumVersion | type == "string") and .downloadUrl == "https://ladygo-kav.ru/download.html?autostart=1"' >/dev/null; then
             pass "App update policy is served from ladygo-kav.ru and points to the current official APK."
           else
             fail "App update policy is missing, invalid or points outside the current official release."
