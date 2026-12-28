@@ -527,16 +527,47 @@ async function findAddresses(query, contextPoint) {
     ? 'улица ' + houseMatch[1].trim() + ', ' + houseMatch[2].trim()
     : '';
 
-  const variants = explicitCity
-    ? [clean, addressPart + ', ' + explicitCity,
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', ' + explicitCity + ', Россия'] : [])]
-    : [clean, clean + ', Россия',
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', Ставропольский край, Россия'] : [])];
-
   const latitude = Number(contextPoint?.latitude);
   const longitude = Number(contextPoint?.longitude);
   const hasContextPoint = Number.isFinite(latitude) && Number.isFinite(longitude)
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+
+  // Unlike the native SDK, the browser Geocoder does not consistently infer
+  // the city from a short query such as "Горького 14". Resolve the locality
+  // around the opposite route endpoint and include it explicitly in queries.
+  let contextLocality = '';
+  if (hasContextPoint && !explicitCity) {
+    try {
+      const localityResults = await withLocationTimeout(
+        yandexSearchPoint({ latitude, longitude }, { kind: 'locality', resultPageSize: 3 }),
+        'Yandex locality lookup timed out',
+        6000
+      );
+      contextLocality = String(localityResults?.[0]?.name || '').trim();
+      if (!contextLocality) {
+        const formatted = String(localityResults?.[0]?.formattedAddress || '');
+        contextLocality = formatted.split(',').map(part => part.trim())
+          .find(part => part && !/^(россия|ставропольский край)$/i.test(part)) || '';
+      }
+    } catch (error) {
+      console.warn('LadyGo could not infer locality for address search:', error?.message || error);
+    }
+  }
+
+  const searchCity = explicitCity || contextLocality;
+  const variants = searchCity
+    ? [...new Set([
+        clean,
+        addressPart + ', ' + searchCity,
+        ...(canonicalStreetAddress ? [
+          canonicalStreetAddress + ', ' + searchCity,
+          canonicalStreetAddress + ', ' + searchCity + ', Россия'
+        ] : []),
+        addressPart + ', ' + searchCity + ', Россия'
+      ])]
+    : [clean, clean + ', Россия',
+       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', Ставропольский край, Россия'] : [])];
+
   // boundedBy is only a ranking hint in Yandex Geocoder, not a hard fence.
   // This keeps "Горького 14" near the selected pickup instead of another city.
   const boundedBy = hasContextPoint && !explicitCity ? [
