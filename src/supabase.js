@@ -111,12 +111,22 @@ const fetchWithTimeout = async (input, init = {}) => {
       // as JSON and report "Unexpected token <".
       const isAuthExchange = safePasswordLogin || safePhonePasswordLogin || safeSignUp;
       const responseContentType = String(response.headers.get('content-type') || '').toLowerCase();
-      const gatewayHtmlResponse = isAuthExchange && responseContentType.includes('text/html');
+      // Some Pages/CDN error handlers return an HTML document with a misleading
+      // content-type (or even HTTP 200). Inspect a clone of the body so the
+      // Supabase SDK never attempts to parse that document as an Auth JSON payload.
+      let htmlBodyResponse = false;
+      if (isAuthExchange) {
+        try {
+          const preview = (await response.clone().text()).slice(0, 512);
+          htmlBodyResponse = /^\\s*<(?:!doctype\\s+html|html|head|body)\\b/i.test(preview);
+        } catch (_) {}
+      }
+      const gatewayHtmlResponse = isAuthExchange
+        && (responseContentType.includes('text/html') || htmlBodyResponse);
       const authRouteFallback = isAuthExchange && (response.status === 403 || response.status === 404);
-      const gatewayHtmlNotFound = response.status === 404 && responseContentType.includes('text/html');
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      const shouldFailOver = gatewayHtmlResponse || gatewayHtmlNotFound
+      const shouldFailOver = gatewayHtmlResponse
         || (retryable && (authRouteFallback || retryableTransientResponse));
       if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
