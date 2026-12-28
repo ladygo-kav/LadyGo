@@ -59,7 +59,7 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
   if (isGeocoder) {
     copyAllowedParams(incoming, target, ["geocode", "uri", "kind", "results", "skip", "ll", "spn", "bbox", "rspn"]);
     target.searchParams.set("format", "json");
-    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8))));
+    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8)))));
     if (!source.has("geocode") && !source.has("uri")) {
       return json({ error: "Missing geocode or uri parameter", code: "YANDEX_QUERY_REQUIRED" }, 400, corsHeaders);
     }
@@ -67,7 +67,7 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
     if (queryValue.length > 700) return json({ error: "Address query is too long" }, 414, corsHeaders);
   } else {
     copyAllowedParams(incoming, target, ["text", "results", "highlight", "ll", "spn", "bbox", "ull", "strict_bounds", "countries", "types", "print_address", "org_address_kind", "attrs"]);
-    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8))));
+    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8)))));
     target.searchParams.set("types", source.get("types") || "geo");
     target.searchParams.set("print_address", "1");
     target.searchParams.set("attrs", "uri");
