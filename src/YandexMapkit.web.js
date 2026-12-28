@@ -114,18 +114,19 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // Retry reverse lookup using both Yandex-supported coordinate forms. If a
-  // typed result kind is too narrow, make one final unrestricted Yandex query.
-  const coordinates = [latitude, longitude];
-  const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
+  // Important: map positions use [latitude, longitude], but Yandex Geocoder's
+  // numeric reverse-geocoding request uses [longitude, latitude] by default.
+  // Sending the map tuple directly makes Yandex search in the wrong location.
+  const geocoderCoordinates = [longitude, latitude];
+  const coordinateText = longitude.toFixed(6) + ', ' + latitude.toFixed(6);
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
-  const pageSize = Math.max(2, Number(options.resultPageSize || 4));
+  const pageSize = Math.max(2, Number(options.resultPageSize || 5));
   for (const kind of kinds) {
     try {
-      const matches = await geocode(coordinates, { ...options, kind, resultPageSize: pageSize });
+      const matches = await geocode(geocoderCoordinates, { ...options, kind, resultPageSize: pageSize });
       if (matches.length) return matches;
     } catch (error) {
-      console.warn('LadyGo Yandex reverse geocoding tuple lookup failed:', kind, error?.message || error);
+      console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
     }
     try {
       const matches = await geocode(coordinateText, { ...options, kind, resultPageSize: pageSize });
@@ -135,7 +136,7 @@ export async function searchPoint(point, options = {}) {
     }
   }
   if (!options.kind) {
-    for (const request of [coordinates, coordinateText]) {
+    for (const request of [geocoderCoordinates, coordinateText]) {
       try {
         const matches = await geocode(request, { ...options, resultPageSize: pageSize });
         if (matches.length) return matches;
