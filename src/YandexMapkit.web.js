@@ -25,8 +25,9 @@ function loadMapsApi() {
     const timeout = window.setTimeout(() => finishWithError(
       'Яндекс Карты не ответили за 20 секунд. Проверьте доступность api-maps.yandex.ru и ограничения ключа для ladygo-kav.ru.'
     ), 20000);
-    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong'
-      + (suggestKey ? '&suggest_apikey=' + encodeURIComponent(suggestKey) : '');
+    // Map rendering uses the browser Maps JS key only. Address search is
+    // routed through LadyGo's server-side Geocoder and Geosuggest secrets.
+    script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong';
     script.async = true;
     script.crossOrigin = 'anonymous';
     script.onload = () => {
