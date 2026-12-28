@@ -110,11 +110,12 @@ const fetchWithTimeout = async (input, init = {}) => {
       // HTTP 200 HTML) is a routing failure, not an Auth response. Try the
       // remaining official gateways instead of letting supabase-js parse HTML
       // as JSON and report "Unexpected token <".
-      const isAuthExchange = safePasswordLogin || safePhonePasswordLogin || safeSignUp;
+      const isAuthEndpoint = /\\/auth\\/v1\\//i.test(requestUrl);
+      const isAuthExchange = isAuthEndpoint || safePhonePasswordLogin;
       const responseContentType = String(response.headers.get('content-type') || '').toLowerCase();
       // Some Pages/CDN error handlers return an HTML document with a misleading
-      // content-type (or even HTTP 200). Inspect a clone of the body so the
-      // Supabase SDK never attempts to parse that document as an Auth JSON payload.
+      // content-type (or even HTTP 200). Inspect a clone of every Auth response
+      // so Supabase never tries to parse an edge/CDN error page as JSON.
       let htmlBodyResponse = false;
       if (isAuthExchange) {
         try {
