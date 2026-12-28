@@ -6,8 +6,8 @@ on:
       - main
       - ladygo-clean-rewrite
       - web-parity-2026-12-27
-      paths-ignore:
-        - '.nojekyll'
+    paths-ignore:
+      - '.nojekyll'
         - 'CNAME'
         - 'index.html'
         - '_expo/**'
