@@ -127,6 +127,8 @@ jobs:
         run: |
           set -euo pipefail
           SUPABASE_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
+          SITE_API="https://ladygo-kav.ru/api/supabase"
+          SITE_HEALTH="https://ladygo-kav.ru/api/healthz"
           WORKER="https://ladygo-api.nasral08-16.workers.dev"
           PAGES="https://ladygo.pages.dev/supabase"
           DIRECT="https://itlzvcklnxznrtaqjttc.supabase.co"
@@ -144,7 +146,8 @@ jobs:
               echo "$name: unavailable (will remain a client-side fallback)"
             fi
           }
-          probe_gateway "LadyGo API Worker" "$WORKER/supabase" "$WORKER/healthz"
+          probe_gateway "LadyGo same-origin API gateway" "$SITE_API" "$SITE_HEALTH"
+          probe_gateway "LadyGo API Worker backup" "$WORKER/supabase" "$WORKER/healthz"
           probe_gateway "Cloudflare Pages gateway" "$PAGES" "$PAGES/healthz"
           probe_gateway "Direct Supabase endpoint" "$DIRECT" "$DIRECT/auth/v1/health"
           if [ "$AVAILABLE" -ne 1 ]; then
