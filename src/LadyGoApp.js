@@ -2794,9 +2794,11 @@ export default function LadyGoApp() {
         if (result.error) {
           const status = Number(result.error.status || result.error.statusCode || 0);
           const code = String(result.error.code || '');
+          const errorMessage = String(result.error.message || '');
           const authExpired = status === 401 || code === 'PGRST301'
-            || /jwt expired|invalid jwt|token has expired|session.*expired/i.test(String(result.error.message || ''));
-          if (authExpired) {
+            || /jwt expired|invalid jwt|token has expired|session.*expired/i.test(errorMessage);
+          const staleAdminClaim = /только администратор может просматривать обращения поддержки/i.test(errorMessage);
+          if (authExpired || staleAdminClaim) {
             const { error: refreshError } = await supabase.auth.refreshSession();
             if (refreshError) throw refreshError;
             result = await supabase.rpc('ladygo_admin_list_support_tickets');
