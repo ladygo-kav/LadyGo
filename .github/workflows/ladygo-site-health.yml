@@ -39,6 +39,7 @@ jobs:
         run: |
           set -euo pipefail
           ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
+          # Apex is a Cloudflare Worker Custom Domain; workers.dev remains a network fallback.
           API_BASES=("https://ladygo-kav.ru/api" "https://ladygo-edge-router.nasral08-16.workers.dev/api" "https://api-gateway.ladygo-kav.ru" "https://api.ladygo-kav.ru" "https://ladygo-api.nasral08-16.workers.dev")
           ACTIVE_API_BASE=""
           for candidate in "${API_BASES[@]}"; do
