@@ -262,7 +262,8 @@ jobs:
           node --input-type=module <<'NODE'
           import { chromium } from 'playwright';
           const browser = await chromium.launch({ headless: true });
-          const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+          const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, geolocation: { latitude: 43.9052, longitude: 42.7168, accuracy: 15 }, permissions: ['geolocation'] });
+          const page = await context.newPage();
           const errors = [];
           const yandexHttpErrors = [];
           page.on('pageerror', error => errors.push('PAGE ERROR: ' + error.message));
@@ -332,7 +333,19 @@ jobs:
               const typedCity = await geocode('Пятигорск, Россия');
               // Raw Yandex HTTP Geocoder coordinates are longitude,latitude.
               // The app adapter converts its [latitude,longitude] points to this order.
-              const reverseGps = await geocode('42.716800,43.905200');
+              const browserGps = await new Promise((resolve, reject) => {
+              if (!navigator.geolocation) { reject(new Error('Browser geolocation API is unavailable')); return; }
+              navigator.geolocation.getCurrentPosition(
+                position => resolve({
+                  latitude: position.coords.latitude,
+                  longitude: position.coords.longitude,
+                  accuracy: position.coords.accuracy
+                }),
+                error => reject(new Error('Browser GPS failed: ' + error.message)),
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+              );
+            });
+            const reverseGps = await geocode(browserGps.longitude.toFixed(6) + ',' + browserGps.latitude.toFixed(6));
               const typedStreet = await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия');
               let suggestCity;
               try {
@@ -350,14 +363,14 @@ jobs:
               } catch (error) {
                 suggestCity = { status: 0, count: -1, first: '', error: String(error?.message || error) };
               }
-              return { typedCity, reverseGps, typedStreet, suggestCity };
+              return { typedCity, browserGps, reverseGps, typedStreet, suggestCity };
             });
             console.log('YANDEX_WORKER_GEOCODER_STATE=' + JSON.stringify(geocoder));
             if (geocoder.typedCity.status !== 200 || geocoder.typedCity.count < 1) {
               throw new Error('LadyGo Worker Geocoder could not resolve Пятигорск: '
                 + JSON.stringify(geocoder.typedCity) + '. Check Cloudflare secret YANDEX_GEOCODER_API_KEY and Yandex key #4.');
             }
-            if (geocoder.reverseGps.status !== 200 || geocoder.reverseGps.count < 1
+            if (!geocoder.browserGps || geocoder.browserGps.accuracy > 100 || geocoder.reverseGps.status !== 200 || geocoder.reverseGps.count < 1
               || !/Кисловодск|Ставропольский край/i.test(geocoder.reverseGps.formatted || '')) {
               throw new Error('LadyGo Worker reverse geocoding did not resolve the Kislovodsk GPS point correctly: '
                 + JSON.stringify(geocoder.reverseGps));
