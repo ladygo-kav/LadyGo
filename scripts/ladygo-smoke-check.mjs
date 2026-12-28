@@ -221,6 +221,8 @@ assert.ok(app.includes('reverseGeocodeAddress(point)') && app.includes('yandexSe
 assert.ok(!app.includes('Location.geocodeAsync(') && app.includes('yandexSearchText'), 'Forward address search uses Yandex MapKit search only and returns an empty result on failure');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && app.includes('if (!pickup || !destination'), 'Coordinate-based map points remain usable to calculate and submit a route when reverse geocoding has no building name');
 assert.ok(app.includes('yandexSuggest') && app.includes('.slice(0, 10)'), 'Yandex address suggestions are bounded to ten native results');
+const yandexWorker = readFileSync(new URL('../cloudflare-workers/ladygo-api/worker.js', import.meta.url), 'utf8');
+assert.ok(yandexWorker.includes('"referer": "https://ladygo-kav.ru/"') && yandexWorker.includes('"origin": "https://ladygo-kav.ru"'), 'Server-side Yandex requests forward the canonical domain required by domain-restricted API keys');
 assert.ok(app.includes("from('saved_places')"), 'Saved places load, rename, and delete through the user-owned Supabase table');
 assert.ok(app.includes('function normalizeRussianNationalPhone') && app.includes("const [phoneDigitsInput, setPhoneDigitsInput] = useState('')"), 'Phone entry stores the national ten digits separately from the fixed +7 prefix');
 assert.ok(app.includes('Введите номер телефона') && app.includes('placeholder="(900) 000-00-00"') && app.includes("supabase.functions.invoke('phone-password-login'") && app.includes("supabase.auth.signInWithPassword({") && app.includes('loginWithEmail') && app.includes('Войти по email'), 'Login supports both phone and email for legacy duplicate-phone accounts');
