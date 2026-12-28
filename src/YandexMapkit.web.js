@@ -27,8 +27,8 @@ function loadMapsApi() {
       reject(new Error(message));
     };
     const timeout = window.setTimeout(() => finishWithError(
-      'Яндекс Карты не ответили за 20 секунд. Проверьте доступность api-maps.yandex.ru и ограничения ключа для ladygo-kav.ru.'
-    ), 20000);
+      'Яндекс Карты не ответили за 12 секунд. Проверьте доступность api-maps.yandex.ru и ограничения ключа для ladygo-kav.ru.'
+    ), 12000);
     // Map rendering uses the browser Maps JS key only. Address search is
     // routed through LadyGo's server-side Geocoder and Geosuggest secrets.
     script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong'
@@ -139,6 +139,8 @@ function normalizeGeocoderFeature(feature) {
 }
 
 const YANDEX_PROXY_BASES = [
+  'https://ladygo-kav.ru/api/yandex',
+  'https://api.ladygo-kav.ru/yandex',
   'https://ladygo-api.nasral08-16.workers.dev/yandex'
 ];
 
@@ -157,7 +159,7 @@ async function requestYandexProxy(path, params) {
     for (const base of YANDEX_PROXY_BASES) {
       const url = base + path + '?' + query.toString();
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 6500);
+      const timeoutId = window.setTimeout(() => controller.abort(), 2800);
       try {
         const response = await fetch(url, {
           method: 'GET',
@@ -271,9 +273,9 @@ async function geocode(query, options = {}) {
   try {
     const payload = await requestYandexProxy('/geocode', params);
     const matches = parseGeocoderV1(payload);
-    // An authoritative empty result is not a gateway failure. Do not start a
-    // second browser-side geocoder request for every reverse-geocode precision.
-    return matches;
+    if (matches.length) return matches;
+    // The browser Maps JS API may resolve a POI/address that the HTTP Geocoder
+    // returned as an empty collection; use it as a bounded secondary resolver.
   } catch (error) {
     proxyError = error;
     console.warn('LadyGo Yandex server geocoder unavailable; trying official browser API:', error?.message || error);
@@ -362,14 +364,14 @@ export async function searchPoint(point, options = {}) {
   const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 5));
+  // One coordinate request per precision. The previous nested loops repeated
+  // the same normalized coordinate twice for every kind, multiplying latency.
   for (const kind of kinds) {
-    for (const query of [coordinates, coordinateText]) {
-      try {
-        const matches = await geocode(query, { ...options, kind, resultPageSize: pageSize });
-        if (matches.length) return matches;
-      } catch (error) {
-        console.warn('LadyGo server-side Yandex reverse geocoding failed:', kind, error?.message || error);
-      }
+    try {
+      const matches = await geocode(coordinates, { ...options, kind, resultPageSize: pageSize });
+      if (matches.length) return matches;
+    } catch (error) {
+      console.warn('LadyGo server-side Yandex reverse geocoding failed:', kind, error?.message || error);
     }
   }
   if (!options.kind) {
