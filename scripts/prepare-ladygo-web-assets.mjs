@@ -4,7 +4,7 @@ const indexPath = process.argv[2] || 'dist/index.html';
 const workerBase = 'https://ladygo-api.nasral08-16.workers.dev/app-static';
 let html = readFileSync(indexPath, 'utf8');
 
-const scriptPattern = /<script\s+src="([^"]*\\/_expo\\/static\\/js\\/web\\/[^"]+\\.js)"\s+defer><\\/script>/;
+const scriptPattern = /<script\s+src="([^"]*\/_expo\/static\/js\/web\/[^"]+\.js)"\s+defer><\/script>/;
 const match = html.match(scriptPattern);
 if (!match) {
   throw new Error('Expo web bundle script was not found in ' + indexPath);
@@ -15,7 +15,7 @@ if (!bundlePath.startsWith('/_expo/static/js/web/')) {
 }
 
 let cssRewrites = 0;
-html = html.replace(/href="(\\/_expo\\/static\\/css\\/[^"]+\\.css)"/g, (_whole, path) => {
+html = html.replace(/href="(\/_expo\/static\/css\/[^"]+\.css)"/g, (_whole, path) => {
   cssRewrites += 1;
   return 'href="' + workerBase + path + '"';
 });
