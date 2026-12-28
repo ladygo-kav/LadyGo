@@ -65,6 +65,8 @@ assert.ok(app.includes("tab === 'admin' && isCurrentAdmin") && app.includes("con
 assert.ok(app.includes("event: 'INSERT', schema: 'public', table: 'notifications'"), 'Browser notification events use Supabase Realtime');
 assert.ok(supabase.includes('detectSessionInUrl: Platform.OS === \'web\''));
 assert.ok(supabase.includes("storage: Platform.OS === 'web' ? undefined : AsyncStorage"));
+assert.ok(!supabase.includes('const routeFallback = retryable && (response.status === 403 || response.status === 404)'), 'Real JSON authorization and missing-resource responses must not be retried against a different Supabase backend');
+assert.ok(supabase.includes('const shouldFailOver = gatewayHtmlResponse') && supabase.includes('retryableTransientResponse'), 'Supabase failover is limited to gateway HTML and transient infrastructure errors');
 assert.ok(webRoot.includes("register('/sw.js')"));
 assert.ok(read('public/sw.js').includes("['script', 'style', 'image', 'font'].includes(request.destination)"), 'App assets are cached without caching authenticated API data');
 assert.ok(index.includes('manifest.webmanifest'));
