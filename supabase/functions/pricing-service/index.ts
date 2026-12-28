@@ -41,8 +41,11 @@ async function getRoadRoute(points:any[]) {
     .map((point:any)=>[Number(point[0]),Number(point[1])])
     .filter((point:number[])=>Number.isFinite(point[0])&&Number.isFinite(point[1])
       &&Math.abs(point[0])<=180&&Math.abs(point[1])<=90);
-  if(!Number.isFinite(distance)||distance<30||distance>10000000
-    ||!Number.isFinite(duration)||duration<20||duration>604800||coordinates.length<2)
+  // Short urban trips can legitimately be shorter than 30 metres or 20 seconds.
+  // Reject only empty/invalid OSRM measurements; the former thresholds caused
+  // valid short routes to be reported as incomplete.
+  if(!Number.isFinite(distance)||distance<=0||distance>10000000
+    ||!Number.isFinite(duration)||duration<=0||duration>604800||coordinates.length<2)
     throw routeApiError("Сервис маршрутизации вернул неполные данные автомобильного маршрута.",422);
 
   const toRad=(value:number)=>value*Math.PI/180;
