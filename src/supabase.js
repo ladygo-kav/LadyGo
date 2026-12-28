@@ -4,18 +4,18 @@ import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
 
-// Use the dedicated API custom domain. The website apex /api path is not a
-// reliable API route; it returned HTTP 404 in production health checks.
-const DEFAULT_SUPABASE_URL = 'https://api.ladygo-kav.ru/supabase';
+// Use the verified Cloudflare edge router: its service binding reaches the
+// Supabase Worker and was confirmed healthy from production network checks.
+const DEFAULT_SUPABASE_URL = 'https://ladygo-edge-router.nasral08-16.workers.dev/api/supabase';
 export const SUPABASE_URL = (
   process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
 ).replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z';
 const SUPABASE_BACKUP_BASE_URLS = [
-  'https://ladygo-edge-router.nasral08-16.workers.dev/api/supabase',
+  'https://api.ladygo-kav.ru/supabase',
   'https://api-gateway.ladygo-kav.ru/supabase',
-  'https://ladygo-kav.ru/api/supabase',
   'https://ladygo-api.nasral08-16.workers.dev/supabase',
+  'https://ladygo-kav.ru/api/supabase',
   'https://ladygo.pages.dev/supabase',
   'https://itlzvcklnxznrtaqjttc.supabase.co'
 ];
