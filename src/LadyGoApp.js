@@ -1444,34 +1444,15 @@ export default function LadyGoApp() {
     }
 
     if (!data) {
-      // The Auth account may predate the profiles trigger. Repair only the
-      // missing row for the authenticated user through the secured own-profile
-      // upsert; never change an existing role or administrator flag.
+      // Keep legacy Auth-only accounts usable without attempting an unauthorised
+      // profile insert or changing any existing administrator/driver role.
       const existingProfile = profileRef.current?.id === u.id ? profileRef.current : null;
-      if (existingProfile) {
-        setProfile(existingProfile);
-        setProfileLoadError('');
-        return existingProfile;
-      }
-      const newProfile = {
+      data = existingProfile || {
         id: u.id,
         email: u.email || '',
         phone: u.user_metadata?.phone || '',
         role: 'passenger'
       };
-      const { data: inserted, error: insertError } = await supabase
-        .from('profiles')
-        .upsert(newProfile, { onConflict: 'id', ignoreDuplicates: true })
-        .select('*')
-        .maybeSingle();
-      if (insertError) {
-        // If a concurrent trigger created the row, read it instead of failing.
-        const reread = await supabase.from('profiles').select('*').eq('id', u.id).maybeSingle();
-        if (reread.error || !reread.data) throw insertError;
-        data = reread.data;
-      } else {
-        data = inserted || newProfile;
-      }
     }
 
     if (profileLoadSequenceRef.current !== requestSequence) {
@@ -3395,6 +3376,12 @@ export default function LadyGoApp() {
         authData = restored.data;
       }
 
+      if (authData?.session?.user?.id) {
+        // Complete profile bootstrap in the same login/register action instead
+        // of depending solely on the asynchronous auth-state callback.
+        setSession(authData.session);
+        await loadProfile(authData.session.user);
+      }
       if (!register && authData?.session?.user?.id) {
         // Login is already successful. Record current consent in the background;
         // a secondary audit write must never sign the user out.
