@@ -318,8 +318,7 @@ jobs:
           page.on('requestfailed', request => errors.push('REQUEST FAILED: ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
           page.on('response', response => {
             const url = new URL(response.url());
-            if ((url.hostname === 'api-maps.yandex.ru' || url.hostname.endsWith('.yandex.ru'))
-              && response.status() >= 400) {
+            if (url.hostname.includes('yandex') && response.status() >= 400) {
               yandexHttpErrors.push({ status: response.status(), host: url.hostname, path: url.pathname });
             }
           });
@@ -410,7 +409,23 @@ jobs:
               } catch (error) {
                 suggestCity = { status: 0, count: -1, first: '', error: String(error?.message || error) };
               }
-              return { typedCity, browserGps, reverseGps, typedStreet, suggestCity };
+              let suggestSchool;
+              try {
+                const response = await fetch(base + '/suggest?text=' + encodeURIComponent('Школа 12, Пятигорск')
+                  + '&lang=ru_RU&results=8&types=biz,geo&countries=ru&org_address_kind=house&print_address=1&attrs=uri',
+                  { headers: { Accept: 'application/json' }, cache: 'no-store', credentials: 'omit',
+                    signal: AbortSignal.timeout(15000) });
+                const payload = await response.json();
+                suggestSchool = {
+                  status: response.status,
+                  count: Array.isArray(payload?.results) ? payload.results.length : 0,
+                  first: payload?.results?.[0]?.title?.text || '',
+                  error: response.ok ? '' : (payload?.message || payload?.error || 'HTTP ' + response.status)
+                };
+              } catch (error) {
+                suggestSchool = { status: 0, count: -1, first: '', error: String(error?.message || error) };
+              }
+              return { typedCity, browserGps, reverseGps, typedStreet, suggestCity, suggestSchool };
             });
             console.log('YANDEX_WORKER_GEOCODER_STATE=' + JSON.stringify(geocoder));
             if (geocoder.typedCity.status !== 200 || geocoder.typedCity.count < 1) {
@@ -429,6 +444,57 @@ jobs:
             if (geocoder.suggestCity.status !== 200 || geocoder.suggestCity.count < 1) {
               throw new Error('LadyGo Worker Geosuggest could not resolve Пятигорск: '
                 + JSON.stringify(geocoder.suggestCity) + '. Check Cloudflare secret YANDEX_SUGGEST_API_KEY and Yandex key #5.');
+            }
+            if (geocoder.suggestSchool.status !== 200 || geocoder.suggestSchool.count < 1) {
+              throw new Error('LadyGo Geosuggest could not find a numbered school such as Школа 12: '
+                + JSON.stringify(geocoder.suggestSchool));
+            }
+
+            // Verify that the official Yandex Maps JS API key is accepted for
+            // the production domain and that a real map instance can be created.
+            const yandexMapSdk = await page.evaluate(async key => {
+              if (!key) return { ok: false, error: 'Browser Maps JS key is missing from the health workflow.' };
+              try {
+                await new Promise((resolve, reject) => {
+                  if (window.ymaps) { resolve(); return; }
+                  const script = document.createElement('script');
+                  const timeout = setTimeout(() => reject(new Error('Yandex Maps JS API timed out after 20 seconds')), 20000);
+                  script.src = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(key) + '&lang=ru_RU&coordorder=latlong';
+                  script.async = true;
+                  script.onload = () => {
+                    if (!window.ymaps) { clearTimeout(timeout); reject(new Error('Yandex Maps script loaded without window.ymaps')); return; }
+                    window.ymaps.ready(() => { clearTimeout(timeout); resolve(); });
+                  };
+                  script.onerror = () => { clearTimeout(timeout); reject(new Error('Browser could not load api-maps.yandex.ru')); };
+                  document.head.appendChild(script);
+                });
+                const host = document.createElement('div');
+                host.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:300px;display:block;';
+                document.body.appendChild(host);
+                const map = new window.ymaps.Map(host, {
+                  center: [43.0704, 44.0398], zoom: 12, controls: []
+                }, { suppressMapOpenBlock: true, yandexMapDisablePoiInteractivity: true });
+                await new Promise(resolve => setTimeout(resolve, 7000));
+                const result = {
+                  ok: true,
+                  width: host.getBoundingClientRect().width,
+                  height: host.getBoundingClientRect().height,
+                  mapType: typeof map.getType === 'function' ? String(map.getType()) : 'Yandex Maps JS'
+                };
+                map.destroy();
+                host.remove();
+                return result;
+              } catch (error) {
+                return { ok: false, error: String(error?.message || error) };
+              }
+            }, process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY);
+            console.log('YANDEX_MAP_JS_STATE=' + JSON.stringify(yandexMapSdk));
+            if (!yandexMapSdk.ok || yandexMapSdk.width < 300 || yandexMapSdk.height < 200) {
+              throw new Error('Official Yandex Maps JS API did not create a visible map on ladygo-kav.ru: '
+                + JSON.stringify(yandexMapSdk));
+            }
+            if (yandexHttpErrors.length) {
+              throw new Error('Yandex Maps returned HTTP errors: ' + JSON.stringify(yandexHttpErrors));
             }
           } finally {
             await browser.close();
