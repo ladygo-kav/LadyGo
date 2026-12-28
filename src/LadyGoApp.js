@@ -1094,6 +1094,7 @@ export default function LadyGoApp() {
   const [signingOut, setSigningOut] = useState(false);
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const isCurrentAdmin = Boolean(session?.user?.id && profile?.id === session.user.id && (profile?.role === 'admin' || profile?.is_super_admin === true));
   const profileRef = useRef(null);
   const profileLoadSequenceRef = useRef(0);
   const authEventSequenceRef = useRef(0);
@@ -2423,7 +2424,7 @@ export default function LadyGoApp() {
 
   const adminOrdersLoadPromiseRef = useRef(null);
   const loadAdminOrders = useCallback(async () => {
-    if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
+    if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
     // Several UI entry points can request the same history at once. Share one
     // request so overlapping reads cannot race or create repeated error popups.
     if (adminOrdersLoadPromiseRef.current) return adminOrdersLoadPromiseRef.current;
@@ -2515,7 +2516,7 @@ export default function LadyGoApp() {
   }, [profile?.role]);
 
   const loadAdminApplications = useCallback(async () => {
-    if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
+    if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
     setAdminLoading(true);
     setAdminApplicationsError('');
     try {
@@ -2544,7 +2545,7 @@ export default function LadyGoApp() {
   }, [profile?.role]);
 
   const loadAdminDrivers = useCallback(async () => {
-    if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
+    if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
     setAdminDriversError('');
     try {
       // The list stays intentionally lightweight: no storage signing, documents or trip history.
@@ -2721,7 +2722,7 @@ export default function LadyGoApp() {
   };
 
   useEffect(() => {
-    if ((profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase || tab !== 'admin') return;
+    if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase || tab !== 'admin') return;
     loadAdminDrivers();
     const channel = supabase.channel('ladygo-admin-live-drivers')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'driver_presence' }, loadAdminDrivers)
@@ -2770,7 +2771,7 @@ export default function LadyGoApp() {
   // Load the admin workspaces when the admin tab opens, not only after
   // a manual tap on a secondary button. The database RPCs enforce admin access.
   useEffect(() => {
-    if ((profile?.role !== 'admin' && profile?.is_super_admin !== true) || !supabase || tab !== 'admin') return;
+    if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && profile?.is_super_admin !== true) || !supabase || tab !== 'admin') return;
     void loadAdminApplications();
     if (profile?.is_super_admin === true) void loadAdminAccounts();
   }, [profile?.role, profile?.is_super_admin, tab, loadAdminApplications, loadAdminAccounts]);
@@ -4486,7 +4487,7 @@ export default function LadyGoApp() {
         <TouchableOpacity onPress={() => setTab('ride')} style={[st.modeOption, tab !== 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="pin" size={16} color={tab !== 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab !== 'driver' && st.modeTextActive]}>Пассажир</Text></View></TouchableOpacity>
         <TouchableOpacity onPress={() => { setTab('driver'); loadDriverOrders(); }} style={[st.modeOption, tab === 'driver' && st.modeOptionActive]}><View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="car" size={17} color={tab === 'driver' ? P.white : P.green}/><Text style={[st.modeText, tab === 'driver' && st.modeTextActive]}>Водитель</Text></View></TouchableOpacity>
       </View>}
-      {(profile?.role === 'admin' || profile?.is_super_admin) && <TouchableOpacity style={[st.adminTopButton, tab === 'admin' && st.adminTopButtonActive]} onPress={() => { setTab('admin'); loadAdminApplications(); loadAdminAccounts(); }}>
+      {isCurrentAdmin && <TouchableOpacity style={[st.adminTopButton, tab === 'admin' && st.adminTopButtonActive]} onPress={() => { setTab('admin'); loadAdminApplications(); loadAdminAccounts(); }}>
         <View style={{flexDirection:'row',alignItems:'center',gap:5}}><LineIcon name="gear" size={16} color={tab === 'admin' ? P.white : P.green}/><Text style={[st.adminTopButtonText, tab === 'admin' && st.adminTopButtonTextActive]}>Админ</Text></View>
       </TouchableOpacity>}
       <View style={st.headerActions}><TouchableOpacity style={st.headerAction} onPress={() => { setTab('notifications'); loadNotifications(); }} accessibilityRole="button" accessibilityLabel="Уведомления"><LineIcon name="bell" size={23}/></TouchableOpacity><TouchableOpacity style={st.headerAction} onPress={() => setTab('profile')} accessibilityRole="button" accessibilityLabel="Профиль"><LineIcon name="user" size={23}/></TouchableOpacity></View>
@@ -4766,7 +4767,7 @@ export default function LadyGoApp() {
           </View>;
         })}
     </ScrollView></StatusScreenBoundary>)}
-    {tab === 'admin' && (profile?.role === 'admin' || profile?.is_super_admin) && <ScrollView contentContainerStyle={st.pageContent}>
+    {tab === 'admin' && isCurrentAdmin && <ScrollView contentContainerStyle={st.pageContent}>
       <SurfaceCard style={st.adminHero}><ScreenHeader eyebrow="Панель управления LadyGo" title="Администрирование" subtitle="Заявки, водители и поездки — в одном месте" action={<TouchableOpacity style={st.adminRefresh} onPress={() => { if(adminSection==='orders')loadAdminOrders(); if(adminSection==='support')loadAdminTickets(); loadAdminApplications(); loadAdminDrivers(); loadAdminAccounts(); }}>{adminLoading ? <ActivityIndicator color={P.green}/> : <Text style={st.adminRefreshText}>↻</Text>}</TouchableOpacity>}/></SurfaceCard>
       <View style={st.adminStats}>
         <MetricCard value={adminApplications.filter(x=>x.status==='pending').length} label="Заявки на проверке" icon={<LineIcon name="user" size={16}/>}/>
