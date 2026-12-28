@@ -590,6 +590,7 @@ async function findAddresses(query, contextPoint) {
   ] : undefined;
   const searchOptions = { resultPageSize: 10, ...(boundedBy ? { boundedBy } : {}) };
   const found = new Map();
+  let lastGeocoderError = null;
 
   const addResolved = (item, fallbackLabel, fallbackDetail) => {
     const resolvedPoint = item?.point || item;
@@ -624,7 +625,10 @@ async function findAddresses(query, contextPoint) {
       );
       for (const item of Array.isArray(direct) ? direct : []) addResolved(item, item?.name || addressPart || clean);
     } catch (error) {
+      lastGeocoderError = error;
       console.warn('LadyGo Yandex direct address geocoding failed:', searchText, error?.message || error);
+      const detail = String(error?.message || error || '');
+      if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) break;
     }
     if (found.size >= 10) break;
   }
@@ -674,6 +678,14 @@ async function findAddresses(query, contextPoint) {
         console.warn('LadyGo Yandex Geosuggest unavailable:', error?.message || error);
       }
     }
+  }
+
+  if (!found.size && lastGeocoderError) {
+    const detail = String(lastGeocoderError?.message || lastGeocoderError || '').trim();
+    if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) {
+      throw new Error('Доступ к Яндекс Геокодеру не активирован для ключа сайта. Подключите продукт «Геокодер» в Кабинете разработчика Яндекса.');
+    }
+    throw new Error('Яндекс Геокодер не ответил на поиск адреса. Проверьте доступность API и настройки ключа сайта.');
   }
 
   const results = [...found.values()];
@@ -1019,6 +1031,7 @@ export default function LadyGoApp() {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
+  const [addressSearchError, setAddressSearchError] = useState('');
   const [savedPlaces, setSavedPlaces] = useState([]);
   const [savedPlacesLoading, setSavedPlacesLoading] = useState(false);
   const [savedPlaceDrafts, setSavedPlaceDrafts] = useState({});
@@ -2156,6 +2169,7 @@ export default function LadyGoApp() {
     if (searchText.length < 2) {
       setSuggestions([]);
       setSearching(false);
+      setAddressSearchError('');
       return;
     }
     let alive = true;
@@ -2166,12 +2180,19 @@ export default function LadyGoApp() {
       if (!alive) return;
       setSearching(true);
       setSuggestions([]);
+      setAddressSearchError('');
       try {
         const result = await findAddresses(searchText, contextPoint);
-        if (alive) setSuggestions(result);
+        if (alive) {
+          setSuggestions(result);
+          setAddressSearchError('');
+        }
       } catch (error) {
         console.warn('LadyGo address search failed:', error?.message || error);
-        if (alive) setSuggestions([]);
+        if (alive) {
+          setSuggestions([]);
+          setAddressSearchError(String(error?.message || 'Не удалось связаться с Яндекс Геокодером.'));
+        }
       } finally {
         if (alive) setSearching(false);
       }
@@ -4005,7 +4026,10 @@ export default function LadyGoApp() {
       {suggestions.map(item => <TouchableOpacity key={item.id} style={st.suggestion} onPress={() => chooseSuggestion(item)}>
         <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{item.label}</Text><Text style={st.suggestionSub}>{item.detail || 'Уточните город'}</Text></View>
       </TouchableOpacity>)}
-      {!searching && query.length > 1 && suggestions.length === 0 && <Text style={st.empty}>Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.</Text>}
+      {!searching && query.length > 1 && suggestions.length === 0 && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
+        <Text style={st.empty}>{addressSearchError || 'Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.'}</Text>
+        {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
+      </View>}
     </ScrollView>
   </SafeAreaView>;
 

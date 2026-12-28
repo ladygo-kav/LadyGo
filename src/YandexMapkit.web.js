@@ -51,17 +51,32 @@ function loadMapsApi() {
   return apiPromise;
 }
 
+function readYandexProperty(source, key) {
+  try {
+    const value = source?.get?.(key);
+    if (value !== undefined && value !== null) return value;
+  } catch (_) {}
+  return source?.[key];
+}
+
 function normalize(item) {
   const pair = item?.geometry?.getCoordinates?.();
   if (!Array.isArray(pair) || pair.length < 2) return null;
+  // Yandex Maps JS geometry coordinates are [latitude, longitude].
   const latitude = Number(pair[0]), longitude = Number(pair[1]);
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
   const properties = item?.properties;
-  const meta = properties?.get?.('metaDataProperty.GeocoderMetaData') || {};
-  const name = properties?.get?.('name') || meta?.Address?.formatted || '';
-  const description = properties?.get?.('description') || '';
-  const formattedAddress = meta?.Address?.formatted || meta?.text
-    || properties?.get?.('text') || [name, description].filter(Boolean).join(', ');
+  const metaRoot = readYandexProperty(properties, 'metaDataProperty') || {};
+  const meta = readYandexProperty(metaRoot, 'GeocoderMetaData')
+    || readYandexProperty(properties, 'metaDataProperty.GeocoderMetaData') || {};
+  const address = readYandexProperty(meta, 'Address') || {};
+  const name = readYandexProperty(properties, 'name') || readYandexProperty(address, 'formatted') || '';
+  const description = readYandexProperty(properties, 'description') || '';
+  const formattedAddress = readYandexProperty(address, 'formatted')
+    || readYandexProperty(meta, 'text')
+    || readYandexProperty(properties, 'text')
+    || [name, description].filter(Boolean).join(', ');
   return {
     latitude, longitude, point: { latitude, longitude },
     name: String(name || '').trim(), title: String(name || '').trim(),
@@ -114,11 +129,10 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // Important: map positions use [latitude, longitude], but Yandex Geocoder's
-  // numeric reverse-geocoding request uses [longitude, latitude] by default.
-  // Sending the map tuple directly makes Yandex search in the wrong location.
-  const geocoderCoordinates = [longitude, latitude];
-  const coordinateText = longitude.toFixed(6) + ', ' + latitude.toFixed(6);
+  // Yandex Maps JavaScript API uses [latitude, longitude] in map geometry
+  // and in ymaps.geocode(array). Keep the exact same order as GPS/map points.
+  const geocoderCoordinates = [latitude, longitude];
+  const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 5));
   for (const kind of kinds) {
