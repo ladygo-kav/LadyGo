@@ -560,27 +560,56 @@ async function findAddresses(query, contextPoint) {
     : '';
   const citySuffix = explicitCity || contextLocality;
   const variants = [];
-  const addVariant = value => {
+  const fallbackVariants = [];
+  const addVariant = (value, target = variants) => {
     const normalized = String(value || '').replace(/\s+/g, ' ').replace(/,\s*,/g, ',').trim().replace(/^,|,$/g, '');
-    if (normalized && !variants.includes(normalized)) variants.push(normalized);
+    if (normalized && !variants.includes(normalized) && !fallbackVariants.includes(normalized)) target.push(normalized);
   };
-  addVariant(clean);
+
+  // Search around point A first. A raw Yandex query can return same-named
+  // streets from unrelated Russian cities before local addresses, so the
+  // pickup locality and nearby KMV towns must be queried before global fallback.
   if (explicitCity) {
     addVariant(addressPart + ', ' + explicitCity);
     addVariant(addressPart + ', ' + explicitCity + ', Россия');
+  } else if (hasContextPoint && canonicalStreetAddress) {
+    const kmvCities = [
+      { name: 'Кисловодск', latitude: 43.9052, longitude: 42.7168 },
+      { name: 'Ессентуки', latitude: 44.0444, longitude: 42.8606 },
+      { name: 'Пятигорск', latitude: 44.0486, longitude: 43.0594 },
+      { name: 'Железноводск', latitude: 44.1394, longitude: 43.0197 },
+      { name: 'Минеральные Воды', latitude: 44.2089, longitude: 43.1350 },
+      { name: 'Учкекен', latitude: 43.9370, longitude: 42.5110 },
+      { name: 'Лермонтов', latitude: 44.1053, longitude: 42.9731 },
+      { name: 'Зеленокумск', latitude: 44.4069, longitude: 43.8806 }
+    ];
+    const nearestCities = kmvCities
+      .map(city => ({ ...city, distance: distanceBetweenCoordinatesKm(contextPoint, city) }))
+      .sort((a, b) => a.distance - b.distance);
+    const orderedCities = [];
+    if (citySuffix) orderedCities.push(citySuffix);
+    nearestCities.forEach(city => {
+      if (city.distance <= 85 && !orderedCities.some(name => name.toLocaleLowerCase() === city.name.toLocaleLowerCase())) {
+        orderedCities.push(city.name);
+      }
+    });
+    orderedCities.slice(0, 5).forEach(city => {
+      addVariant(addressPart + ', ' + city + ', Ставропольский край, Россия');
+    });
+    if (citySuffix) addVariant(addressPart + ', ' + citySuffix);
   } else if (citySuffix) {
     addVariant(addressPart + ', ' + citySuffix);
     addVariant(addressPart + ', ' + citySuffix + (regionSuffix ? ', ' + regionSuffix : '') + ', Россия');
   }
-  addVariant(clean + ', Россия');
+
+  addVariant(clean, fallbackVariants);
+  addVariant(clean + ', Россия', fallbackVariants);
   if (canonicalStreetAddress) {
-    addVariant(canonicalStreetAddress + (citySuffix ? ', ' + citySuffix : ', Ставропольский край') + ', Россия');
-    addVariant(addressPart + ', Кисловодск, Ставропольский край, Россия');
-    addVariant(addressPart + ', Пятигорск, Ставропольский край, Россия');
-    addVariant(addressPart + ', Ессентуки, Ставропольский край, Россия');
-    addVariant(addressPart + ', Железноводск, Ставропольский край, Россия');
-    addVariant(addressPart + ', Минеральные Воды, Ставропольский край, Россия');
-    addVariant(addressPart + ', Ставрополь, Россия');
+    addVariant(canonicalStreetAddress + (citySuffix ? ', ' + citySuffix : ', Ставропольский край') + ', Россия', fallbackVariants);
+    if (!explicitCity && !hasContextPoint) {
+      ['Кисловодск', 'Ессентуки', 'Пятигорск', 'Железноводск', 'Минеральные Воды', 'Учкекен', 'Ставрополь'].forEach(city =>
+        addVariant(addressPart + ', ' + city + ', Ставропольский край, Россия', fallbackVariants));
+    }
   }
 
   // boundedBy only ranks local matches; it never excludes addresses outside it.
@@ -616,22 +645,30 @@ async function findAddresses(query, contextPoint) {
 
   // Address-to-coordinate geocoding is the primary path, not an optional
   // fallback behind Geosuggest. Try the raw input and city-qualified forms.
-  for (const searchText of variants) {
-    try {
-      const direct = await withLocationTimeout(
-        yandexSearchText(searchText, searchOptions),
-        'Yandex direct address geocoding timed out',
-        7000
-      );
-      for (const item of Array.isArray(direct) ? direct : []) addResolved(item, item?.name || addressPart || clean);
-    } catch (error) {
-      lastGeocoderError = error;
-      console.warn('LadyGo Yandex direct address geocoding failed:', searchText, error?.message || error);
-      const detail = String(error?.message || error || '');
-      if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) break;
+  const runGeocoderVariants = async list => {
+    for (const searchText of list) {
+      try {
+        const direct = await withLocationTimeout(
+          yandexSearchText(searchText, searchOptions),
+          'Yandex direct address geocoding timed out',
+          5000
+        );
+        for (const item of Array.isArray(direct) ? direct : []) addResolved(item, item?.name || addressPart || clean);
+      } catch (error) {
+        lastGeocoderError = error;
+        console.warn('LadyGo Yandex direct address geocoding failed:', searchText, error?.message || error);
+        const detail = String(error?.message || error || '');
+        if (/403|forbidden|invalid.*key|unauthori[sz]ed|not activated|access denied/i.test(detail)) break;
+      }
+      if (found.size >= 10) break;
     }
-    if (found.size >= 10) break;
-  }
+  };
+
+  await runGeocoderVariants(variants);
+  // Only broaden to unqualified/global results when local KMV queries did not
+  // return anything. This prevents Orel/Kirov/Vologda matches from occupying
+  // the first screen while a nearby address exists around the pickup point.
+  if (!found.size && fallbackVariants.length) await runGeocoderVariants(fallbackVariants);
 
   // Geosuggest improves typing UX but is never allowed to block direct
   // geocoding or make a valid address disappear when its optional key fails.
