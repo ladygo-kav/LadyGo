@@ -7,6 +7,8 @@ on:
       - 'src/LadyGoApp.js'
       - 'src/YandexMapkit.web.js'
       - 'public/sw.js'
+      - 'app-update.json'
+      - 'public/app-update.json'
       - 'cloudflare-workers/ladygo-api/worker.js'
       - '.github/workflows/ladygo-site-health.yml'
   workflow_run:
@@ -183,6 +185,15 @@ jobs:
             pass "New owner public latest stable release $RELEASE_TAG contains uploaded LadyGo.apk."
           else
             fail "New owner's latest stable release or LadyGo.apk asset is missing."
+          fi
+
+          POLICY_MINIMUM="$(printf '%s' "$UPDATE_POLICY" | jq -r '.minimumVersion // empty' 2>/dev/null || true)"
+          RELEASE_VERSION="${RELEASE_TAG#v}"
+          if [ -n "$RELEASE_VERSION" ] && [ -n "$POLICY_MINIMUM" ] \
+            && [ "$(printf '%s\\n%s\\n' "$POLICY_MINIMUM" "$RELEASE_VERSION" | sort -V | head -n 1)" = "$POLICY_MINIMUM" ]; then
+            pass "Mandatory update floor $POLICY_MINIMUM does not exceed the latest downloadable APK $RELEASE_VERSION."
+          else
+            fail "Mandatory update floor $POLICY_MINIMUM is newer than the latest downloadable APK $RELEASE_VERSION; this would trap users in an update loop."
           fi
 
           MOBILE_CODE="$(curl -sS --max-time 25 -A 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36' -o /tmp/ladygo-mobile.html -w '%{http_code}' https://ladygo-kav.ru/ 2>&1)"
