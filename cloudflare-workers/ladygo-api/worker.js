@@ -1,10 +1,11 @@
 const UPSTREAM = "https://itlzvcklnxznrtaqjttc.supabase.co";
 const PREFIX = "/supabase";
 const ALLOWED = /^\/(?:auth|rest|storage|functions|realtime)\/v1(?:\/|$)/;
-const ALLOW_HEADERS = "authorization, apikey, content-type, x-client-info, x-supabase-api-version, accept-profile, content-profile, prefer, range, x-upsert, if-none-match, if-modified-since, cache-control, x-requested-with";
-// Browser access is limited to the official LadyGo Pages origin. Native app
-// requests without an Origin header continue to use Supabase JWT/RLS controls.
+const ALLOW_HEADERS = "authorization, apikey, content-type, x-client-info, x-supabase-api-version, accept-profile, content-profile, prefer, range, x-upsert, if-none-match, if-modified-since, cache-control, x-requested-with, accept";
 const ALLOWED_ORIGINS = new Set(["https://ladygo.pages.dev", "https://ladygo-kav.ru", "https://www.ladygo-kav.ru"]);
+const YANDEX_GEOCODER_URL = "https://geocode-maps.yandex.ru/v1/";
+const YANDEX_SUGGEST_URL = "https://suggest-maps.yandex.ru/v1/suggest";
+
 function cors(origin) {
   const headers = {
     "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
@@ -16,57 +17,154 @@ function cors(origin) {
   if (origin && ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
   return headers;
 }
+
+function json(data, status, corsHeaders) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer"
+    }
+  });
+}
+
+function copyAllowedParams(source, target, allowed) {
+  for (const key of allowed) {
+    const value = source.searchParams.get(key);
+    if (value !== null && value !== "") target.searchParams.set(key, value);
+  }
+}
+
+async function proxyYandex(request, incoming, env, corsHeaders, kind) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (request.method !== "GET") return json({ error: "Method not allowed" }, 405, corsHeaders);
+
+  const isGeocoder = kind === "geocode";
+  const apiKey = isGeocoder ? env.YANDEX_GEOCODER_API_KEY : env.YANDEX_SUGGEST_API_KEY;
+  if (!apiKey) {
+    return json({
+      error: isGeocoder ? "Yandex Geocoder key is not configured on the server" : "Yandex Geosuggest key is not configured on the server",
+      code: isGeocoder ? "YANDEX_GEOCODER_KEY_MISSING" : "YANDEX_SUGGEST_KEY_MISSING"
+    }, 503, corsHeaders);
+  }
+
+  const source = incoming.searchParams;
+  const target = new URL(isGeocoder ? YANDEX_GEOCODER_URL : YANDEX_SUGGEST_URL);
+  target.searchParams.set("apikey", apiKey);
+  target.searchParams.set("lang", source.get("lang") || "ru_RU");
+
+  if (isGeocoder) {
+    copyAllowedParams(incoming, target, ["geocode", "uri", "kind", "results", "skip", "ll", "spn", "bbox", "rspn"]);
+    target.searchParams.set("format", "json");
+    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8))));
+    if (!source.has("geocode") && !source.has("uri")) {
+      return json({ error: "Missing geocode or uri parameter", code: "YANDEX_QUERY_REQUIRED" }, 400, corsHeaders);
+    }
+    const queryValue = source.get("geocode") || "";
+    if (queryValue.length > 700) return json({ error: "Address query is too long" }, 414, corsHeaders);
+  } else {
+    copyAllowedParams(incoming, target, ["text", "results", "highlight", "ll", "spn", "bbox", "ull", "strict_bounds", "countries", "types", "print_address", "org_address_kind", "attrs"]);
+    target.searchParams.set("results", String(Math.max(1, Math.min(10, Number(source.get("results") || 8))));
+    target.searchParams.set("types", source.get("types") || "geo");
+    target.searchParams.set("print_address", "1");
+    target.searchParams.set("attrs", "uri");
+    if (!source.get("text")) return json({ error: "Missing text parameter", code: "YANDEX_QUERY_REQUIRED" }, 400, corsHeaders);
+    if (source.get("text").length > 500) return json({ error: "Address query is too long" }, 414, corsHeaders);
+  }
+
+  try {
+    const upstream = await fetch(target.toString(), {
+      method: "GET",
+      headers: { "accept": "application/json" }
+    });
+    const body = await upstream.text();
+    return new Response(body, {
+      status: upstream.status,
+      headers: {
+        ...corsHeaders,
+        "content-type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer"
+      }
+    });
+  } catch (error) {
+    return json({
+      error: "Yandex address service is temporarily unavailable",
+      code: "YANDEX_UPSTREAM_UNAVAILABLE"
+    }, 502, corsHeaders);
+  }
+}
+
 export default {
-  async fetch(request) {
-    return handle(request);
+  async fetch(request, env) {
+    return handle(request, env);
   }
 };
-async function handle(request) {
+
+async function handle(request, env) {
   const incoming = new URL(request.url);
-  if (incoming.pathname === "/healthz") return new Response("ok", {headers: {"content-type":"text/plain","cache-control":"no-store"}});
-  if (incoming.pathname === PREFIX || incoming.pathname === PREFIX + "/") return new Response("LadyGo API gateway");
-  if (!incoming.pathname.startsWith(PREFIX + "/")) return new Response("Not found", {status:404});
-  const path = incoming.pathname.slice(PREFIX.length);
-  if (!ALLOWED.test(path)) return new Response("Not found", {status:404});
-  const corsHeaders = cors(request.headers.get("origin"));
   const origin = request.headers.get("origin");
+  const corsHeaders = cors(origin);
+
   if (origin && !ALLOWED_ORIGINS.has(origin)) {
-    return new Response("Origin not allowed", {status:403,headers:{"cache-control":"no-store","vary":"Origin"}});
+    return new Response("Origin not allowed", {
+      status: 403,
+      headers: { "cache-control": "no-store", "vary": "Origin" }
+    });
   }
-  if (request.method === "OPTIONS") return new Response(null,{status:204,headers:corsHeaders});
-  if (!["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(request.method)) return new Response("Method not allowed",{status:405,headers:corsHeaders});
+
+  if (incoming.pathname === "/healthz") {
+    return new Response("ok", { headers: { "content-type": "text/plain", "cache-control": "no-store" } });
+  }
+  if (incoming.pathname === "/yandex/geocode") return proxyYandex(request, incoming, env, corsHeaders, "geocode");
+  if (incoming.pathname === "/yandex/suggest") return proxyYandex(request, incoming, env, corsHeaders, "suggest");
+  if (incoming.pathname === PREFIX || incoming.pathname === PREFIX + "/") return new Response("LadyGo API gateway");
+  if (!incoming.pathname.startsWith(PREFIX + "/")) return new Response("Not found", { status: 404 });
+
+  const path = incoming.pathname.slice(PREFIX.length);
+  if (!ALLOWED.test(path)) return new Response("Not found", { status: 404 });
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (!["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+  }
+
   const upstreamUrl = UPSTREAM + path + incoming.search;
   try {
     if (request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       return await fetch(new Request(upstreamUrl, request));
     }
     const headers = new Headers(request.headers);
-    for (const name of ["host","content-length","cf-connecting-ip","cf-ray","cf-visitor"]) headers.delete(name);
+    for (const name of ["host", "content-length", "cf-connecting-ip", "cf-ray", "cf-visitor"]) headers.delete(name);
     const upstreamRequest = new Request(upstreamUrl, {
       method: request.method,
       headers,
-      body: ["GET","HEAD"].includes(request.method) ? undefined : request.body,
+      body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
       redirect: "manual"
     });
     const upstream = await fetch(upstreamRequest);
     const responseHeaders = new Headers(upstream.headers);
-    for (const [key,value] of Object.entries(corsHeaders)) responseHeaders.set(key,value);
-    responseHeaders.set("cache-control","no-store");
-    responseHeaders.set("x-content-type-options","nosniff");
-    responseHeaders.set("referrer-policy","no-referrer");
-    responseHeaders.set("x-frame-options","DENY");
-    responseHeaders.set("strict-transport-security","max-age=31536000");
+    for (const [key, value] of Object.entries(corsHeaders)) responseHeaders.set(key, value);
+    responseHeaders.set("cache-control", "no-store");
+    responseHeaders.set("x-content-type-options", "nosniff");
+    responseHeaders.set("referrer-policy", "no-referrer");
+    responseHeaders.set("x-frame-options", "DENY");
+    responseHeaders.set("strict-transport-security", "max-age=31536000");
     const location = responseHeaders.get("location");
     if (location) {
       try {
         const parsed = new URL(location);
-        if (parsed.origin === UPSTREAM) responseHeaders.set("location",incoming.origin+PREFIX+parsed.pathname+parsed.search+parsed.hash);
+        if (parsed.origin === UPSTREAM) responseHeaders.set("location", incoming.origin + PREFIX + parsed.pathname + parsed.search + parsed.hash);
       } catch {}
     }
-    return new Response(upstream.body,{status:upstream.status,statusText:upstream.statusText,headers:responseHeaders});
+    return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: responseHeaders });
   } catch (error) {
-    return new Response(JSON.stringify({message:"LadyGo API upstream connection failed",code:"LADYGO_UPSTREAM_UNAVAILABLE"}),{
-      status:502,headers:{...corsHeaders,"content-type":"application/json; charset=utf-8","cache-control":"no-store"}
+    return new Response(JSON.stringify({ message: "LadyGo API upstream connection failed", code: "LADYGO_UPSTREAM_UNAVAILABLE" }), {
+      status: 502,
+      headers: { ...corsHeaders, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
     });
   }
 }
