@@ -78,7 +78,13 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
   try {
     const upstream = await fetch(target.toString(), {
       method: "GET",
-      headers: { "accept": "application/json" }
+      headers: {
+        "accept": "application/json",
+        // Yandex validates domain-restricted API keys against Referer.
+        // The Worker is the HTTP caller, so forward the canonical LadyGo origin explicitly.
+        "referer": "https://ladygo-kav.ru/",
+        "origin": "https://ladygo-kav.ru"
+      }
     });
     const body = await upstream.text();
     return new Response(body, {
