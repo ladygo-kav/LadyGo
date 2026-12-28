@@ -259,22 +259,9 @@ jobs:
             }
             if (errors.length) console.log('BROWSER_WARNINGS=' + JSON.stringify(errors));
 
-            // The maps JS key is only for rendering. Address requests now go
-            // through the secured Worker, which uses the server-only Geocoder
-            // and Geosuggest keys.
-            const bundleSrc = state.scripts.find(src => src.includes('/_expo/static/js/web/'));
-            if (!bundleSrc) throw new Error('Production Expo web bundle URL is missing.');
-            const bundleResponse = await page.context().request.get(new URL(bundleSrc, 'https://ladygo-kav.ru').toString());
-            if (!bundleResponse.ok()) throw new Error('Production Expo bundle could not be fetched for Yandex map key check.');
-            const bundle = await bundleResponse.text();
-            const keyMatch = bundle.match(/api-maps\\.yandex\\.ru\\/2\\.1\\/\\?apikey='\\s*\\+\\s*encodeURIComponent\\("([^"]+)"\\)/);
-            if (!keyMatch) throw new Error('Could not locate the Yandex Maps JS API key in production bundle.');
-            if (!await page.evaluate(() => Boolean(window.ymaps))) {
-              await page.addScriptTag({
-                url: 'https://api-maps.yandex.ru/2.1/?apikey='
-                  + encodeURIComponent(keyMatch[1]) + '&lang=ru_RU&coordorder=latlong'
-              });
-            }
+            // The map JS key only renders the map. Address search is tested
+            // independently through the server-side Worker so its secret keys
+            // are never copied into or extracted from the browser bundle.
             const geocoder = await page.evaluate(async () => {
               const base = 'https://ladygo-api.nasral08-16.workers.dev/yandex';
               const request = async (path, shape) => {
