@@ -26,7 +26,7 @@ if (cssRewrites < 1) {
 }
 
 html = html.replace(
-  /<link rel="stylesheet" href="(https:\/\/(?:ladygo-kav\.ru\/api|ladygo-api\.nasral08-16\.workers\.dev)\/app-static\/(_expo\/static\/css\/[^"]+))">/g,
+  /<link rel="stylesheet" href="(https:\/\/(?:api\.ladygo-kav\.ru|ladygo-edge-router\.nasral08-16\.workers\.dev\/api|ladygo-kav\.ru\/api|ladygo-api\.nasral08-16\.workers\.dev)\/app-static\/(_expo\/static\/css\/[^"]+))">/g,
   (_whole, proxyUrl, originalPath) => '<link rel="stylesheet" href="' + proxyUrl
     + '" onerror="this.onerror=null;this.href=&quot;/' + originalPath + '&quot;">'
 );
