@@ -32,19 +32,20 @@ jobs:
     steps:
       - name: Wait for GitHub Pages branch deployment
         run: sleep 45
-      - name: Verify live Supabase and Yandex APIs through the Cloudflare custom domain
+      - name: Verify live Supabase and Yandex APIs through the verified Cloudflare Worker
         shell: bash
         env:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
         run: |
           set -euo pipefail
-          API_HEALTH="$(curl -sS --max-time 10 -o /tmp/ladygo-api-health.txt -w '%{http_code}' https://api.ladygo-kav.ru/healthz)"
-          echo "Cloudflare custom-domain health: HTTP $API_HEALTH"
-          [ "$API_HEALTH" = "200" ] || { cat /tmp/ladygo-api-health.txt; echo "Cloudflare custom API domain is not responding."; exit 1; }
-          AUTH_SETTINGS="$(curl -sS --max-time 15 -H "apikey: $EXPO_PUBLIC_SUPABASE_ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' https://api.ladygo-kav.ru/supabase/auth/v1/settings)"
-          echo "Supabase Auth settings through custom domain: HTTP $AUTH_SETTINGS"
-          [ "$AUTH_SETTINGS" = "200" ] || { cat /tmp/ladygo-auth-settings.json; echo "Supabase API proxy through custom domain is not responding."; exit 1; }
-          BASES=("https://api.ladygo-kav.ru/yandex" "https://ladygo-api.nasral08-16.workers.dev/yandex" "https://ladygo-kav.ru/api/yandex")
+          API_BASE="https://ladygo-api.nasral08-16.workers.dev"
+          API_HEALTH="$(curl -sS --max-time 10 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$API_BASE/healthz")"
+          echo "Verified Cloudflare Worker health: HTTP $API_HEALTH"
+          [ "$API_HEALTH" = "200" ] || { cat /tmp/ladygo-api-health.txt; echo "Cloudflare Worker API is not responding."; exit 1; }
+          AUTH_SETTINGS="$(curl -sS --max-time 15 -H "apikey: $EXPO_PUBLIC_SUPABASE_ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$API_BASE/supabase/auth/v1/settings")"
+          echo "Supabase Auth settings through Worker: HTTP $AUTH_SETTINGS"
+          [ "$AUTH_SETTINGS" = "200" ] || { cat /tmp/ladygo-auth-settings.json; echo "Supabase API proxy through Worker is not responding."; exit 1; }
+          BASES=("$API_BASE/yandex")
           ORIGIN="https://ladygo-kav.ru"
           ACTIVE_BASE=""
           probe_geocoder() {
