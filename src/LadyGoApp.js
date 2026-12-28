@@ -1085,6 +1085,7 @@ export default function LadyGoApp() {
   const [signingOut, setSigningOut] = useState(false);
   const [session, setSession] = useState(null);
   const [profile, setProfile] = useState(null);
+  const profileRef = useRef(null);
   const profileLoadSequenceRef = useRef(0);
   const authEventSequenceRef = useRef(0);
   const [boot, setBoot] = useState(true);
@@ -1416,9 +1417,10 @@ export default function LadyGoApp() {
       if (!data) {
         // Do not silently downgrade an existing admin/driver profile when a
         // transient read fails or when the profile row is temporarily missing.
-        setProfile(current => current?.id === u.id
-          ? current
-          : { id: u.id, email: u.email, role: 'passenger' });
+        const existingProfile = profileRef.current?.id === u.id ? profileRef.current : null;
+        const fallbackProfile = existingProfile || { id: u.id, email: u.email, role: 'passenger' };
+        profileRef.current = fallbackProfile;
+        setProfile(current => current?.id === u.id ? current : fallbackProfile);
         setPhone(u.user_metadata?.phone || '');
         setProfileLoadError('');
         return;
@@ -1428,13 +1430,18 @@ export default function LadyGoApp() {
         await supabase.auth.signOut();
         return;
       }
+      profileRef.current = data;
       setProfile(data);
       setPhone(data.phone || u.user_metadata?.phone || '');
       setProfileLoadError('');
       setWebAccessMessage('');
     } catch (error) {
-      if (profileLoadSequenceRef.current === requestSequence) {
+      if (profileLoadSequenceRef.current === requestSequence && profileRef.current?.id !== u.id) {
         setProfileLoadError('Не удалось загрузить профиль. Проверьте подключение и повторите попытку.');
+      } else if (profileRef.current?.id === u.id) {
+        // A background refresh must never replace a successfully opened workspace
+        // with the fatal profile screen. Keep the last known good profile.
+        setProfileLoadError('');
       }
       throw error;
     }
@@ -1678,6 +1685,7 @@ export default function LadyGoApp() {
         const eventSequence = ++authEventSequenceRef.current;
         profileLoadSequenceRef.current += 1;
         const nextUserId = next?.user?.id || null;
+        if (profileRef.current?.id !== nextUserId) profileRef.current = null;
         setProfile(current => current?.id === nextUserId ? current : null);
         setProfileLoadError('');
         setSession(next);
