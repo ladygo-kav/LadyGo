@@ -442,7 +442,7 @@ function labelFrom(children) {
     if (React.isValidElement(node)) visit(node.props?.children);
   };
   visit(children);
-  return parts.join('').replace(/\\s+/g, ' ').trim();
+  return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
 export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwardedRef) {
