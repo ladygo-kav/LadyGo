@@ -2531,7 +2531,7 @@ export default function LadyGoApp() {
       if (adminOrdersLoadPromiseRef.current === request) adminOrdersLoadPromiseRef.current = null;
       setAdminLoading(false);
     }
-  }, [profile?.role]);
+  }, [profile?.id, profile?.role, session?.user?.id]);
 
   const loadAdminApplications = useCallback(async () => {
     if (profile?.id !== session?.user?.id || (profile?.role !== 'admin' && !profile?.is_super_admin) || !supabase) return;
