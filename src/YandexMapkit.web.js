@@ -136,33 +136,48 @@ function normalizeGeocoderFeature(feature) {
   };
 }
 
-const YANDEX_PROXY_BASE = 'https://ladygo-api.nasral08-16.workers.dev/yandex';
+const YANDEX_PROXY_BASES = [
+  'https://api.ladygo-kav.ru/yandex',
+  'https://ladygo-api.nasral08-16.workers.dev/yandex'
+];
 
 async function requestYandexProxy(path, params) {
-  const url = new URL(YANDEX_PROXY_BASE + path);
-  for (const [key, value] of Object.entries(params || {})) {
-    if (value !== undefined && value !== null && value !== '') {
-      url.searchParams.set(key, String(value));
+  let lastError = null;
+  for (const base of YANDEX_PROXY_BASES) {
+    const url = new URL(base + path);
+    for (const [key, value] of Object.entries(params || {})) {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.set(key, String(value));
+      }
+    }
+    try {
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        cache: 'no-store',
+        credentials: 'omit'
+      });
+      const body = await response.text();
+      let payload;
+      try { payload = body ? JSON.parse(body) : {}; }
+      catch (_) { payload = { error: body || 'Invalid JSON from Yandex proxy' }; }
+      if (!response.ok) {
+        const message = payload?.message || payload?.error || ('HTTP ' + response.status);
+        const error = new Error('LadyGo Yandex ' + path + ': ' + message);
+        error.status = response.status;
+        error.code = payload?.code || payload?.error;
+        lastError = error;
+        if ([400, 401, 403, 404, 405, 410].includes(response.status)) throw error;
+        continue;
+      }
+      return payload;
+    } catch (error) {
+      lastError = error;
+      console.warn('LadyGo Yandex proxy route failed:', base, error?.message || error);
+      if ([400, 401, 403, 404, 405, 410].includes(Number(error?.status))) throw error;
     }
   }
-  const response = await fetch(url.toString(), {
-    method: 'GET',
-    headers: { Accept: 'application/json' },
-    cache: 'no-store',
-    credentials: 'omit'
-  });
-  const body = await response.text();
-  let payload;
-  try { payload = body ? JSON.parse(body) : {}; }
-  catch (_) { payload = { error: body || 'Invalid JSON from Yandex proxy' }; }
-  if (!response.ok) {
-    const message = payload?.message || payload?.error || ('HTTP ' + response.status);
-    const error = new Error('LadyGo Yandex ' + path + ': ' + message);
-    error.status = response.status;
-    error.code = payload?.code || payload?.error;
-    throw error;
-  }
-  return payload;
+  throw lastError || new Error('All LadyGo Yandex API routes are unavailable');
 }
 
 function normalizeGeocoderV1(item) {
