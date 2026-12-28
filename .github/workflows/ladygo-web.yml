@@ -82,13 +82,13 @@ jobs:
             grep -E '<title|canonical|og:image' dist/index.html || true
             exit 1
           fi
-          if ! grep -Fq 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download' dist/download.html; then
+          if ! grep -Fq 'https://ladygo-kav.ru/api/supabase/functions/v1/ladygo-apk-download' dist/download.html; then
             echo "::error::The exported download page does not point to the direct LadyGo APK Worker."
             grep -n 'LadyGo.apk\|download' dist/download.html | head -20 || true
             exit 1
           fi
           if ! grep -Fq 'data-bundle-path="/_expo/static/js/web/' dist/index.html \
-            || ! grep -Fq 'https://api.ladygo-kav.ru/app-static/_expo/static/css/' dist/index.html; then
+            || ! grep -Fq 'https://ladygo-kav.ru/api/app-static/_expo/static/css/' dist/index.html; then
             echo "::error::The web bundle is not configured for Cloudflare-first delivery with same-origin fallback."
             grep -E 'ladygo-bundle-loader|_expo/static/css' dist/index.html || true
             exit 1
