@@ -23,6 +23,12 @@ if (cssRewrites < 1) {
   throw new Error('Expo web stylesheet reference was not found in ' + indexPath);
 }
 
+html = html.replace(
+  /<link rel="stylesheet" href="(https:\/\/ladygo-api\.nasral08-16\.workers\.dev\/app-static\/(_expo\/static\/css\/[^"]+))">/g,
+  (_whole, proxyUrl, originalPath) => '<link rel="stylesheet" href="' + proxyUrl
+    + '" onerror="this.onerror=null;this.href=\'/' + originalPath + '\'">'
+);
+
 const loader = `<script id="ladygo-bundle-loader" data-bundle-path="${bundlePath}">
 (function () {
   var workerBase = '${workerBase}';
