@@ -371,6 +371,22 @@ export async function resolveURI(uri, options = {}) {
   }
 }
 
+export async function findDrivingRoutes(points) {
+  const maps = await loadMapsApi();
+  const pairs = (Array.isArray(points) ? points : [])
+    .map(point => [Number(point?.latitude), Number(point?.longitude)])
+    .filter(pair => pair.every(Number.isFinite)
+      && Math.abs(pair[0]) <= 90 && Math.abs(pair[1]) <= 180);
+  if (pairs.length < 2) return [];
+  const route = await maps.route(pairs, { mapStateAutoApply: false });
+  const path = route?.getPaths?.()?.get?.(0);
+  const geometry = route?.geometry || path?.geometry;
+  const coordinates = geometry?.getCoordinates?.() || path?.getCoordinates?.() || [];
+  return coordinates.length
+    ? [{ points: coordinates.map(([latitude, longitude]) => ({ latitude, longitude })) }]
+    : [];
+}
+
 
 export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwardedRef) {
   const hostRef = useRef(null);
