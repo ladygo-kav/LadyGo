@@ -121,13 +121,17 @@ export async function searchPoint(point, options = {}) {
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 4));
   for (const kind of kinds) {
-    for (const request of [coordinates, coordinateText]) {
-      try {
-        const matches = await geocode(request, { ...options, kind, resultPageSize: pageSize });
-        if (matches.length) return matches;
-      } catch (error) {
-        console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
-      }
+    try {
+      const matches = await geocode(coordinates, { ...options, kind, resultPageSize: pageSize });
+      if (matches.length) return matches;
+    } catch (error) {
+      console.warn('LadyGo Yandex reverse geocoding tuple lookup failed:', kind, error?.message || error);
+    }
+    try {
+      const matches = await geocode(coordinateText, { ...options, kind, resultPageSize: pageSize });
+      if (matches.length) return matches;
+    } catch (error) {
+      console.warn('LadyGo Yandex reverse geocoding coordinate-text lookup failed:', kind, error?.message || error);
     }
   }
   if (!options.kind) {
