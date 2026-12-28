@@ -107,9 +107,13 @@ const fetchWithTimeout = async (input, init = {}) => {
       const response = await fetch(requestInput, { ...init, signal: controller.signal });
       const authRouteFallback = (safePasswordLogin || safePhonePasswordLogin || safeSignUp)
         && (response.status === 403 || response.status === 404);
+      // Pages can return an HTML 404 when the Worker route is unavailable.
+      // Retry this routing failure via workers.dev / Pages before failing the API call.
+      const gatewayHtmlNotFound = response.status === 404
+        && /text\\/html/i.test(response.headers.get('content-type') || '');
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      if (retryable && (authRouteFallback || retryableTransientResponse) && attempt < targets.length - 1) {
+      if (retryable && (authRouteFallback || gatewayHtmlNotFound || retryableTransientResponse) && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
         continue;
