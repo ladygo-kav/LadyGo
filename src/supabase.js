@@ -120,7 +120,7 @@ const fetchWithTimeout = async (input, init = {}) => {
       if (isAuthExchange) {
         try {
           const preview = (await response.clone().text()).slice(0, 512);
-          htmlBodyResponse = /^\\s*<(?:!doctype\\s+html|html|head|body)\\b/i.test(preview);
+          htmlBodyResponse = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(preview);
         } catch (_) {}
       }
       const gatewayHtmlResponse = isAuthExchange
