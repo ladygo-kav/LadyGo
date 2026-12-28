@@ -269,12 +269,20 @@ jobs:
                 window.ymaps.ready(resolve);
               });
               const geocode = async query => {
-                const response = await window.ymaps.geocode(query, { results: 5 });
-                const rows = response?.geoObjects;
-                return {
-                  count: Number(rows?.getLength?.() || 0),
-                  first: rows?.getLength?.() ? String(rows.get(0)?.properties?.get?.('name') || '') : ''
-                };
+                try {
+                  const response = await Promise.race([
+                    window.ymaps.geocode(query, { results: 5 }),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('Yandex Geocoder request timed out after 12 seconds.')), 12000))
+                  ]);
+                  const rows = response?.geoObjects;
+                  return {
+                    count: Number(rows?.getLength?.() || 0),
+                    first: rows?.getLength?.() ? String(rows.get(0)?.properties?.get?.('name') || '') : '',
+                    error: ''
+                  };
+                } catch (error) {
+                  return { count: -1, first: '', error: String(error?.message || error) };
+                }
               };
               return {
                 typedCity: await geocode('Пятигорск, Россия'),
@@ -284,10 +292,10 @@ jobs:
             });
             console.log('YANDEX_GEOCODER_STATE=' + JSON.stringify(geocoder));
             if (geocoder.typedCity.count < 1) {
-              throw new Error('Yandex Geocoder returned no results for Пятигорск. Check that the Geocoder product is enabled for the production JS API key.');
+              throw new Error('Yandex Geocoder could not resolve Пятигорск: ' + JSON.stringify(geocoder.typedCity) + '. Check the Geocoder product and production key restrictions.');
             }
             if (geocoder.reverseGps.count < 1) {
-              throw new Error('Yandex Geocoder returned no result for a GPS coordinate pair in latitude-longitude order.');
+              throw new Error('Yandex reverse geocoding failed for [latitude, longitude]: ' + JSON.stringify(geocoder.reverseGps));
             }
           } finally {
             await browser.close();
