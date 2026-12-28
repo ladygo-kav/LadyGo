@@ -4,22 +4,25 @@ import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, Platform } from 'react-native';
 
-// Use the independently deployed Worker first. Keep Pages and the Supabase
-// project hostname as bounded fallbacks for networks that filter one hostname.
-const DEFAULT_SUPABASE_URL = 'https://ladygo-api.nasral08-16.workers.dev/supabase';
+// Use the API Worker behind the exact same hostname as the website first.
+// This avoids the separate workers.dev hostname and keeps web requests same-origin.
+const DEFAULT_SUPABASE_URL = 'https://ladygo-kav.ru/api/supabase';
 export const SUPABASE_URL = (
   process.env.EXPO_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL
 ).replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z';
 const SUPABASE_BACKUP_BASE_URLS = [
+  'https://api.ladygo-kav.ru/supabase',
+  'https://ladygo-api.nasral08-16.workers.dev/supabase',
   'https://ladygo.pages.dev/supabase',
   'https://itlzvcklnxznrtaqjttc.supabase.co'
 ];
 const SUPABASE_API_BASE_URLS = [...new Set([SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
-const SUPABASE_REQUEST_TIMEOUT_MS = 25000;
+const SUPABASE_REQUEST_TIMEOUT_MS = 12000;
+const SUPABASE_SAFE_READ_TIMEOUT_MS = 6500;
 const SUPABASE_STORAGE_TIMEOUT_MS = 45000;
-const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 12000;
-const SUPABASE_SIGNUP_TIMEOUT_MS = 15000;
+const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 9000;
+const SUPABASE_SIGNUP_TIMEOUT_MS = 10000;
 const RETRYABLE_HTTP_STATUSES = new Set([408, 425, 500, 502, 503, 504, 520, 522, 523, 524]);
 // These POST RPCs are read-only operations. Mutating RPCs and all other writes
 // are deliberately excluded to prevent accidental duplicate orders/actions.
@@ -79,7 +82,8 @@ const fetchWithTimeout = async (input, init = {}) => {
     ? SAFE_READ_FUNCTION_ACTIONS.get(functionMatch[1].toLowerCase())
     : null;
   const safeReadFunction = Boolean(allowedFunctionActions && allowedFunctionActions.has(functionAction));
-  const retryable = ['GET', 'HEAD', 'OPTIONS'].includes(method) || safePasswordLogin || safePhonePasswordLogin || safeSignUp || safeReadRpc || safeReadFunction;
+  const safeReadRequest = ['GET', 'HEAD', 'OPTIONS'].includes(method) || safeReadRpc || safeReadFunction;
+  const retryable = safeReadRequest || safePasswordLogin || safePhonePasswordLogin || safeSignUp;
   const targets = getSupabaseRequestTargets(requestUrl, retryable);
   const externalSignal = init?.signal || (isRequest ? input.signal : null);
   const isStorageRequest = /\/storage\/v1\/object(?:\/|$)/.test(requestUrl);
@@ -90,10 +94,14 @@ const fetchWithTimeout = async (input, init = {}) => {
     const timeoutMs = isStorageRequest
       ? SUPABASE_STORAGE_TIMEOUT_MS
       : safePhonePasswordLogin
-        ? Math.max(6000, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 3000)
-        : safeSignUp
-          ? Math.max(9000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 3000)
-          : SUPABASE_REQUEST_TIMEOUT_MS;
+        ? Math.max(4000, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 1800)
+        : safePasswordLogin
+          ? Math.max(4000, 8500 - attempt * 1500)
+          : safeSignUp
+            ? Math.max(5000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 1500)
+            : safeReadRequest
+              ? Math.max(3000, SUPABASE_SAFE_READ_TIMEOUT_MS - attempt * 1000)
+              : SUPABASE_REQUEST_TIMEOUT_MS;
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort();
     if (externalSignal?.aborted) controller.abort();
