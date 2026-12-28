@@ -1,4 +1,3 @@
-const API_UPSTREAM = "https://ladygo-api.nasral08-16.workers.dev";
 const PAGES_UPSTREAM = "https://ladygo.pages.dev";
 const API_HOSTS = new Set(["api.ladygo-kav.ru", "api-gateway.ladygo-kav.ru"]);
 const HOP_HEADERS = ["host", "content-length", "cf-connecting-ip", "cf-ray", "cf-visitor"];
@@ -10,8 +9,8 @@ function addRouterHeaders(source, mode) {
   return headers;
 }
 
-async function proxyApi(request, incoming, upstreamPath, publicPrefix) {
-  const target = API_UPSTREAM + upstreamPath + incoming.search;
+async function proxyApi(request, incoming, upstreamPath, publicPrefix, env) {
+  const target = "https://ladygo-api.internal" + upstreamPath + incoming.search;
   const headers = new Headers(request.headers);
   for (const name of HOP_HEADERS) headers.delete(name);
 
@@ -22,13 +21,13 @@ async function proxyApi(request, incoming, upstreamPath, publicPrefix) {
       body: ["GET", "HEAD"].includes(request.method) ? undefined : request.body,
       redirect: "manual"
     });
-    const upstream = await fetch(upstreamRequest);
+    const upstream = await env.LADYGO_API.fetch(upstreamRequest);
     const responseHeaders = addRouterHeaders(upstream.headers, "api");
     const location = responseHeaders.get("location");
     if (location) {
       try {
         const parsed = new URL(location);
-        if (parsed.hostname === "ladygo-api.nasral08-16.workers.dev") {
+        if (parsed.hostname === "ladygo-api.internal" || parsed.hostname === "ladygo-api.nasral08-16.workers.dev") {
           responseHeaders.set(
             "location",
             incoming.origin + publicPrefix + parsed.pathname + parsed.search + parsed.hash
@@ -105,7 +104,7 @@ async function proxyPages(request, incoming) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const incoming = new URL(request.url);
     const host = incoming.hostname.toLowerCase();
     const isApiHostname = API_HOSTS.has(host);
@@ -127,7 +126,7 @@ export default {
     if (isApiHostname || hasApiPrefix || isDirectApiPath) {
       let upstreamPath = incoming.pathname;
       if (hasApiPrefix) upstreamPath = incoming.pathname.slice(4) || "/";
-      return proxyApi(request, incoming, upstreamPath, hasApiPrefix ? "/api" : "");
+      return proxyApi(request, incoming, upstreamPath, hasApiPrefix ? "/api" : "", env);
     }
 
     return proxyPages(request, incoming);
