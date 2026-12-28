@@ -9,7 +9,6 @@ function loadMapsApi() {
   if (apiPromise) return apiPromise;
   const key = process.env.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY;
   if (!key) return Promise.reject(new Error('Не настроен ключ JavaScript API Яндекс Карт.'));
-  const suggestKey = process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY;
   apiPromise = new Promise((resolve, reject) => {
     const script = document.createElement('script');
     let settled = false;
@@ -134,65 +133,125 @@ function normalizeGeocoderFeature(feature) {
   };
 }
 
-async function geocode(query, options = {}) {
-  const key = process.env.EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY;
-  if (!key) {
-    throw new Error('Не настроен отдельный ключ API Геокодера Яндекса. Добавьте EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY в GitHub Actions Secrets.');
-  }
-  const params = new URLSearchParams({
-    apikey: key,
-    lang: 'ru_RU',
-    format: 'json',
-    results: String(Math.min(20, Math.max(1, Number(options.resultPageSize || 10))))
-  });
-  if (typeof query === 'string' && /^(?:ymapsbm1:|https?:\/\/)/i.test(query)) {
-    params.set('uri', query);
-  } else if (Array.isArray(query)) {
-    params.set('geocode', query.map(Number).join(','));
-    params.set('sco', options.searchCoordOrder || 'latlong');
-  } else {
-    params.set('geocode', String(query || '').trim());
-  }
-  if (options.kind) params.set('kind', options.kind);
+const YANDEX_PROXY_BASE = 'https://ladygo-api.nasral08-16.workers.dev/yandex';
 
-  const response = await fetch('https://geocode-maps.yandex.ru/v1/?' + params.toString(), {
+async function requestYandexProxy(path, params) {
+  const url = new URL(YANDEX_PROXY_BASE + path);
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null && value !== '') {
+      url.searchParams.set(key, String(value));
+    }
+  }
+  const response = await fetch(url.toString(), {
     method: 'GET',
-    mode: 'cors',
-    credentials: 'omit',
-    headers: { Accept: 'application/json' }
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+    credentials: 'omit'
   });
+  const body = await response.text();
+  let payload;
+  try { payload = body ? JSON.parse(body) : {}; }
+  catch (_) { payload = { error: body || 'Invalid JSON from Yandex proxy' }; }
   if (!response.ok) {
-    let detail = '';
-    try {
-      const body = await response.json();
-      detail = String(body?.message || body?.error || '');
-    } catch (_) {}
-    if (response.status === 403) throw new Error('Яндекс Геокодер вернул 403: проверьте отдельный ключ API Геокодера и разрешённый домен ladygo-kav.ru.');
-    if (response.status === 429) throw new Error('Яндекс Геокодер ограничил частоту запросов. Повторите поиск через несколько секунд.');
-    throw new Error('Яндекс Геокодер: HTTP ' + response.status + (detail ? ' — ' + detail : ''));
+    const message = payload?.message || payload?.error || ('HTTP ' + response.status);
+    const error = new Error('LadyGo Yandex ' + path + ': ' + message);
+    error.status = response.status;
+    error.code = payload?.code || payload?.error;
+    throw error;
   }
-  const payload = await response.json();
-  if (payload?.message || payload?.error) {
-    throw new Error(String(payload.message || payload.error));
+  return payload;
+}
+
+function normalizeGeocoderV1(item) {
+  const geoObject = item?.GeoObject || item;
+  const position = String(geoObject?.Point?.pos || '').trim().split(/\\s+/).map(Number);
+  if (position.length < 2 || !position.every(Number.isFinite)) return null;
+  // Geocoder API v1 returns Point.pos as "longitude latitude".
+  const longitude = position[0], latitude = position[1];
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  const meta = geoObject?.metaDataProperty?.GeocoderMetaData || {};
+  const address = meta?.Address || {};
+  const name = String(geoObject?.name || address?.formatted || meta?.text || '').trim();
+  const description = String(geoObject?.description || '').trim();
+  const formattedAddress = String(address?.formatted || meta?.text || [name, description].filter(Boolean).join(', ')).trim();
+  return {
+    latitude,
+    longitude,
+    point: { latitude, longitude },
+    name,
+    title: name,
+    subtitle: description,
+    formattedAddress,
+    uri: geoObject?.uri || null,
+    kind: meta?.kind || null,
+    precision: meta?.precision || null
+  };
+}
+
+function parseGeocoderV1(payload) {
+  const members = payload?.response?.GeoObjectCollection?.featureMember;
+  return (Array.isArray(members) ? members : [])
+    .map(normalizeGeocoderV1)
+    .filter(Boolean);
+}
+
+function coordinateQuery(query) {
+  if (Array.isArray(query) && query.length >= 2) {
+    const latitude = Number(query[0]), longitude = Number(query[1]);
+    if (Number.isFinite(latitude) && Number.isFinite(longitude)
+      && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+      return longitude.toFixed(6) + ',' + latitude.toFixed(6);
+    }
+    return '';
   }
-  const features = payload?.response?.GeoObjectCollection?.featureMember;
-  return (Array.isArray(features) ? features : []).map(normalizeGeocoderFeature).filter(Boolean);
+  const value = String(query || '').trim();
+  const pair = value.match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$/);
+  if (pair) {
+    const latitude = Number(pair[1]), longitude = Number(pair[2]);
+    if (Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+      return longitude.toFixed(6) + ',' + latitude.toFixed(6);
+    }
+  }
+  return value;
+}
+
+async function geocode(query, options = {}) {
+  const normalizedQuery = coordinateQuery(query);
+  if (!normalizedQuery) return [];
+  const params = {
+    geocode: normalizedQuery,
+    lang: 'ru_RU',
+    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 10)))
+  };
+  if (options.kind) params.kind = options.kind;
+  if (options.skip) params.skip = options.skip;
+  const payload = await requestYandexProxy('/geocode', params);
+  return parseGeocoderV1(payload);
 }
 
 export async function suggest(query, options = {}) {
-  if (!process.env.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY) {
-    throw new Error('Для подсказок адресов нужен отдельный ключ Geosuggest API Яндекса.');
-  }
-  const maps = await loadMapsApi();
-  const suggestOptions = { results: Math.min(20, Math.max(1, Number(options.resultPageSize || 10))) };
-  if (Array.isArray(options.boundedBy)) suggestOptions.boundedBy = options.boundedBy;
-  const rows = await maps.suggest(query, suggestOptions);
-  return (Array.isArray(rows) ? rows : []).map(row => ({
-    title: row.value || row.displayName || '',
-    subtitle: row.displayName || '',
-    searchText: row.value || row.displayName || '',
-    uri: row.uri || null
-  })).filter(item => item.title);
+  const text = String(query || '').trim();
+  if (text.length < 2) return [];
+  const params = {
+    text,
+    lang: 'ru_RU',
+    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 10))),
+    types: 'geo',
+    print_address: 1,
+    attrs: 'uri'
+  };
+  const payload = await requestYandexProxy('/suggest', params);
+  const rows = Array.isArray(payload?.results) ? payload.results : [];
+  return rows.map(row => {
+    const title = String(row?.title?.text || row?.title || '').trim();
+    const subtitle = String(row?.address?.formatted_address || row?.subtitle?.text || '').trim();
+    return {
+      title,
+      subtitle,
+      searchText: title,
+      uri: row?.uri || null
+    };
+  }).filter(item => item.title);
 }
 
 export async function searchText(query, options = {}) {
@@ -203,70 +262,41 @@ export async function searchPoint(point, options = {}) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
     || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return [];
-  // The JS API is loaded with coordorder=latlong and searchCoordOrder=latlong.
-  // Therefore reverse geocoding must receive [latitude, longitude], matching
-  // the map click and GPS coordinate tuple without swapping its axes.
   const coordinates = [latitude, longitude];
   const coordinateText = latitude.toFixed(6) + ', ' + longitude.toFixed(6);
-  const geocodeOptions = { ...options, searchCoordOrder: 'latlong' };
   const kinds = options.kind ? [options.kind] : ['house', 'street', 'locality'];
   const pageSize = Math.max(2, Number(options.resultPageSize || 5));
   for (const kind of kinds) {
-    for (const request of [coordinates, coordinateText]) {
+    for (const query of [coordinates, coordinateText]) {
       try {
-        const matches = await geocode(request, { ...geocodeOptions, kind, resultPageSize: pageSize });
+        const matches = await geocode(query, { ...options, kind, resultPageSize: pageSize });
         if (matches.length) return matches;
       } catch (error) {
-        console.warn('LadyGo Yandex reverse geocoding failed:', kind, error?.message || error);
+        console.warn('LadyGo server-side Yandex reverse geocoding failed:', kind, error?.message || error);
       }
     }
   }
   if (!options.kind) {
-    for (const request of [coordinates, coordinateText]) {
-      try {
-        const matches = await geocode(request, { ...geocodeOptions, resultPageSize: pageSize });
-        if (matches.length) return matches;
-      } catch (error) {
-        console.warn('LadyGo Yandex unrestricted reverse geocoding failed:', error?.message || error);
-      }
+    try {
+      return await geocode(coordinates, { ...options, resultPageSize: pageSize });
+    } catch (error) {
+      console.warn('LadyGo unrestricted Yandex reverse geocoding failed:', error?.message || error);
     }
   }
   return [];
 }
+
 export async function resolveURI(uri, options = {}) {
-  return uri ? geocode(String(uri), { ...options, resultPageSize: options.resultPageSize || 1 }) : [];
-}
-
-export async function findDrivingRoutes(points) {
-  const maps = await loadMapsApi();
-  const pairs = (Array.isArray(points) ? points : []).map(point => [Number(point.latitude), Number(point.longitude)]);
-  if (pairs.length < 2 || pairs.some(pair => !pair.every(Number.isFinite))) return [];
-  const route = await maps.route(pairs, { mapStateAutoApply: false });
-  const path = route?.getPaths?.()?.get?.(0);
-  const geometry = route?.geometry || path?.geometry;
-  const coordinates = geometry?.getCoordinates?.() || path?.getCoordinates?.() || [];
-  return coordinates.length ? [{ points: coordinates.map(([latitude, longitude]) => ({ latitude, longitude })) }] : [];
-}
-
-export function Marker() { return null; }
-export function Polyline() { return null; }
-
-function labelFrom(node) {
-  if (node == null || typeof node === 'boolean') return '';
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(labelFrom).join('');
-  return React.isValidElement(node) ? labelFrom(node.props?.children) : '';
-}
-
-function childItems(children) {
-  const markers = [], polylines = [];
-  React.Children.forEach(children, child => {
-    if (!React.isValidElement(child)) return;
-    if (child.type === Marker) markers.push(child.props);
-    if (child.type === Polyline) polylines.push(child.props);
+  const value = String(uri || '').trim();
+  if (!value) return [];
+  const payload = await requestYandexProxy('/geocode', {
+    uri: value,
+    lang: 'ru_RU',
+    results: Math.min(10, Math.max(1, Number(options.resultPageSize || 1)))
   });
-  return { markers, polylines };
+  return parseGeocoderV1(payload);
 }
+
 
 export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwardedRef) {
   const hostRef = useRef(null);
