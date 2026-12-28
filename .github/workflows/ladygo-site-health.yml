@@ -1,6 +1,13 @@
 name: LadyGo website DNS, HTTPS and APK health
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/LadyGoApp.js'
+      - 'src/YandexMapkit.web.js'
+      - 'public/sw.js'
+      - '.github/workflows/ladygo-site-health.yml'
   workflow_run:
     workflows: ["pages build and deployment"]
     types: [completed]
@@ -20,6 +27,8 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - name: Wait for GitHub Pages branch deployment
+        run: sleep 45
       - name: Check GitHub Pages domain and official APK download
         id: check
         shell: bash
@@ -198,6 +207,8 @@ jobs:
     name: Verify the deployed app actually starts in Chromium
     runs-on: ubuntu-latest
     steps:
+      - name: Wait for GitHub Pages branch deployment
+        run: sleep 45
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Set up Node.js
@@ -239,6 +250,45 @@ jobs:
               throw new Error('LadyGo root did not render useful UI. Browser errors: ' + errors.join(' | '));
             }
             if (errors.length) console.log('BROWSER_WARNINGS=' + JSON.stringify(errors));
+
+            // Independently exercise the production Yandex Geocoder with the
+            // exact public JS API key embedded in the deployed app bundle.
+            const bundleSrc = state.scripts.find(src => src.includes('/_expo/static/js/web/'));
+            if (!bundleSrc) throw new Error('Production Expo web bundle URL is missing.');
+            const bundleResponse = await page.request.get(new URL(bundleSrc, 'https://ladygo-kav.ru').toString());
+            if (!bundleResponse.ok()) throw new Error('Production Expo bundle could not be fetched for Yandex key check.');
+            const bundle = await bundleResponse.text();
+            const keyMatch = bundle.match(/api-maps\\.yandex\\.ru\\/2\\.1\\/\\?apikey='\\s*\\+\\s*encodeURIComponent\\("([^"]+)"\\)/);
+            if (!keyMatch) throw new Error('Could not locate the public Yandex Maps JS API key in the production bundle.');
+            if (!await page.evaluate(() => Boolean(window.ymaps))) {
+              await page.addScriptTag({ url: 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(keyMatch[1]) + '&lang=ru_RU' });
+            }
+            const geocoder = await page.evaluate(async () => {
+              await new Promise((resolve, reject) => {
+                if (!window.ymaps) return reject(new Error('Yandex Maps API did not initialise.'));
+                window.ymaps.ready(resolve);
+              });
+              const geocode = async query => {
+                const response = await window.ymaps.geocode(query, { results: 5 });
+                const rows = response?.geoObjects;
+                return {
+                  count: Number(rows?.getLength?.() || 0),
+                  first: rows?.getLength?.() ? String(rows.get(0)?.properties?.get?.('name') || '') : ''
+                };
+              };
+              return {
+                typedCity: await geocode('Пятигорск, Россия'),
+                reverseGps: await geocode([43.9052, 42.7168]),
+                typedStreet: await geocode('улица Горького, дом 14, Кисловодск, Ставропольский край, Россия')
+              };
+            });
+            console.log('YANDEX_GEOCODER_STATE=' + JSON.stringify(geocoder));
+            if (geocoder.typedCity.count < 1) {
+              throw new Error('Yandex Geocoder returned no results for Пятигорск. Check that the Geocoder product is enabled for the production JS API key.');
+            }
+            if (geocoder.reverseGps.count < 1) {
+              throw new Error('Yandex Geocoder returned no result for a GPS coordinate pair in latitude-longitude order.');
+            }
           } finally {
             await browser.close();
           }
