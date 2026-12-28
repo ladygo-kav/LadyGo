@@ -122,7 +122,7 @@ assert.ok(app.includes("const addressLabel = [primary, secondaryWithoutPrimary].
 assert.ok(!app.includes("{item.detail || 'Кисловодск'}"), 'Address suggestions do not inject a hardcoded city when locality is missing');
 
 assert.ok(app.includes("await Linking.openURL(urls.nativeUrl)") && app.includes("await Linking.openURL(urls.webUrl)"), 'Driver route button opens Yandex Navigator with prefilled coordinates and falls back to prefilled Yandex Maps');
-assert.ok(app.includes('const variants = explicitCity') && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Typed addresses are not hidden by GPS bounds or an 80 km cutoff');
+assert.ok(app.includes('const variants = []') && app.includes('addVariant(addressPart + \' , \' + citySuffix') === false && app.includes('yandexSearchText(searchText, searchOptions)') && !app.includes('localStreetSearch') && !app.includes('distanceKm > 80'), 'Typed addresses use direct Yandex Geocoder variants without GPS hard limits');
 assert.ok(app.includes("ladygo_register_push_token") && app.includes("if (!pushTokenRef.current && Device.isDevice)"), 'Driver push token registration is retried when the driver goes online');
 
 
