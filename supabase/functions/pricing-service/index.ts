@@ -117,6 +117,26 @@ Deno.serve(async req=>{
   const tariffId=String(body.tariff_id||"economy");
   const pricingTariffId=(tariffId==="comfort"||tariffId==="comfort_plus")?"economy":tariffId;
   const points=Array.isArray(body.points)?body.points:[];
+  if(action==="address_city_context"){
+    const point=body.point&&typeof body.point==="object"?body.point:{};
+    const latitude=Number(point.latitude),longitude=Number(point.longitude);
+    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)
+      return json({error:"Некорректные координаты для определения города."},400);
+    const {data:cities,error}=await db.from("service_cities")
+      .select("city_id,city_name,latitude,longitude,radius_km").eq("is_active",true);
+    if(error)throw error;
+    const toRad=(value:number)=>value*Math.PI/180;
+    const nearest=(cities||[]).map((city:any)=>{
+      const dLat=toRad(Number(city.latitude)-latitude),dLon=toRad(Number(city.longitude)-longitude);
+      const h=Math.sin(dLat/2)**2+Math.cos(toRad(latitude))*Math.cos(toRad(Number(city.latitude)))*Math.sin(dLon/2)**2;
+      return {city,distance:6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)))};
+    }).sort((a:any,b:any)=>a.distance-b.distance)[0];
+    const matched=nearest&&nearest.distance<=Number(nearest.city.radius_km)?nearest.city:null;
+    return json({
+      city_id:matched?.city_id||null,
+      city_name:matched?.city_name||null
+    });
+  }
   if(action==="quote"){
      const {data:profile,error:profileError}=await db.from("profiles").select("role").eq("id",who.user.id).maybeSingle();
      if(profileError)throw profileError;
