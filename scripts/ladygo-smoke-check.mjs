@@ -269,7 +269,7 @@ assert.ok(pricingService.includes('if(action==="quote")') && pricingService.incl
 assert.ok(pricingService.includes('return json({ok:true,status:"wait_adjusted"})') && !pricingService.includes('return json({ok:true,status:"wait_adjusted",price_rub:'), 'Driver wait recalculation never returns the fare or pricing breakdown');
 assert.ok(packageJson.scripts?.['test:smoke'], 'Smoke test script is registered');
 const shiftCleanup = app.slice(app.indexOf("if (profile?.role !== 'driver' || !session?.user?.id || !driverOnline || !supabase) return;"), app.indexOf("  }, [profile?.role, session?.user?.id, driverOnline]);"));
-assert.ok(shiftCleanup.includes('Promise.resolve().then(() => supabase.rpc('), 'Driver shift cleanup wraps Supabase RPC in a native Promise');
+assert.ok(shiftCleanup.includes('Promise.resolve().then(async () => {') && shiftCleanup.includes('currentAuth?.session?.user?.id !== session?.user?.id') && shiftCleanup.includes("await supabase.rpc('ladygo_driver_heartbeat'"), 'Driver shift cleanup checks the current session before wrapping the Supabase RPC in a native Promise');
 assert.ok(!shiftCleanup.includes("supabase.rpc('ladygo_driver_heartbeat', {\n        p_is_online: false, p_latitude: null, p_longitude: null, p_heading: null\n      }).catch"), 'Driver shift cleanup does not call catch directly on the PostgREST builder');
 assert.ok(app.includes("useAudioPlayer(require('../assets/sounds/driver_order.wav'))"), 'Incoming driver offers use the bundled audio player');
 
