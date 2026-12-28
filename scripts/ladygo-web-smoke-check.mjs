@@ -49,7 +49,7 @@ assert.ok(mapWeb.includes("['house', 'street', 'locality']"), 'Reverse geocoding
 assert.ok(app.includes('async function findAddresses(query, contextPoint)') && app.includes('...(boundedBy ? { boundedBy } : {})') && app.includes("{ kind: 'locality', resultPageSize: 2 }") && app.includes('Address-to-coordinate geocoding is the primary path') && app.includes('lastGeocoderError') && app.includes('setAddressSearchError') && app.includes('домен ladygo-kav.ru'), 'Address search uses locality context, direct geocoding and visible API error reporting');
 assert.ok(app.includes('canonicalStreetAddress') && app.includes('улица '), 'Russian street-and-house queries are normalized for Yandex Geocoder');
 assert.ok(app.includes('ADDRESS_UNRESOLVED_LABEL') && !app.includes('Точка на карте ('), 'Unresolved reverse geocoding does not expose raw coordinates as an address');
-assert.ok(read('public/sw.js').includes('ladygo-app-shell-v21'), 'Address search update invalidates the previous browser app shell cache');
+assert.ok(read('public/sw.js').includes("const CACHE='ladygo-app-shell-v22'"), 'Address search and API gateway updates invalidate the previous browser app shell cache');
 assert.ok(!mapWeb.includes('boundsFor(userPosition)'), 'Browser address search is not constrained by the current GPS location');
 assert.ok(mapWeb.includes('setZoom(zoom, options = {})'), 'Web Yandex map adapter provides map zoom controls');
 assert.ok(mapWeb.includes('suggest_apikey=') && mapWeb.includes('EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY') && !mapWeb.includes('EXPO_PUBLIC_YANDEX_GEOCODER_API_KEY'), 'Only the referrer-restricted browser Geosuggest key is loaded client-side; the server Geocoder secret stays private');
