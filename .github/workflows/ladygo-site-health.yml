@@ -42,7 +42,8 @@ jobs:
           API_HEALTH="$(curl -sS --max-time 10 -o /tmp/ladygo-api-health.txt -w '%{http_code}' "$API_BASE/healthz")"
           echo "Verified Cloudflare Worker health: HTTP $API_HEALTH"
           [ "$API_HEALTH" = "200" ] || { cat /tmp/ladygo-api-health.txt; echo "Cloudflare Worker API is not responding."; exit 1; }
-          AUTH_SETTINGS="$(curl -sS --max-time 15 -H "apikey: $EXPO_PUBLIC_SUPABASE_ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$API_BASE/supabase/auth/v1/settings")"
+          ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z}"
+          AUTH_SETTINGS="$(curl -sS --max-time 15 -H "apikey: $ANON_KEY" -o /tmp/ladygo-auth-settings.json -w '%{http_code}' "$API_BASE/supabase/auth/v1/settings")"
           echo "Supabase Auth settings through Worker: HTTP $AUTH_SETTINGS"
           [ "$AUTH_SETTINGS" = "200" ] || { cat /tmp/ladygo-auth-settings.json; echo "Supabase API proxy through Worker is not responding."; exit 1; }
           BASES=("$API_BASE/yandex")
