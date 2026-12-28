@@ -4,5 +4,5 @@
   "policyRevision": "1.17.57-2",
   "title": "Обновите приложение",
   "message": "Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.",
-  "downloadUrl": "https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download"
+  "downloadUrl": "https://ladygo-kav.ru/download.html?autostart=1"
 }
