@@ -504,6 +504,33 @@ function distanceBetweenCoordinatesKm(a, b) {
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
 }
 
+const ADDRESS_CITY_CONTEXT_CACHE = new Map();
+
+async function resolveAddressCityName(point) {
+  const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
+  if (!supabase || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+    || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return '';
+  const key = latitude.toFixed(3) + ':' + longitude.toFixed(3);
+  let request = ADDRESS_CITY_CONTEXT_CACHE.get(key);
+  if (!request) {
+    request = supabase.functions.invoke('pricing-service', {
+      body: { action: 'address_city_context', point: { latitude, longitude } }
+    }).then(({ data, error }) => {
+      if (error) throw error;
+      return String(data?.city_name || '').trim();
+    });
+    ADDRESS_CITY_CONTEXT_CACHE.set(key, request);
+    request.catch(() => {
+      if (ADDRESS_CITY_CONTEXT_CACHE.get(key) === request) ADDRESS_CITY_CONTEXT_CACHE.delete(key);
+    });
+    if (ADDRESS_CITY_CONTEXT_CACHE.size > 64) {
+      const oldest = ADDRESS_CITY_CONTEXT_CACHE.keys().next().value;
+      if (oldest) ADDRESS_CITY_CONTEXT_CACHE.delete(oldest);
+    }
+  }
+  return withLocationTimeout(request, 'LadyGo city context lookup timed out', 6000);
+}
+
 async function findAddresses(query, contextPoint) {
   const clean = String(query || '').replace(/\s+/g, ' ').trim();
   if (clean.length < 2) return [];
@@ -527,16 +554,56 @@ async function findAddresses(query, contextPoint) {
     ? 'улица ' + houseMatch[1].trim() + ', ' + houseMatch[2].trim()
     : '';
 
-  const variants = explicitCity
-    ? [clean, addressPart + ', ' + explicitCity,
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', ' + explicitCity + ', Россия'] : [])]
-    : [clean, clean + ', Россия',
-       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', Ставропольский край, Россия'] : [])];
-
   const latitude = Number(contextPoint?.latitude);
   const longitude = Number(contextPoint?.longitude);
   const hasContextPoint = Number.isFinite(latitude) && Number.isFinite(longitude)
     && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+
+  // Resolve the service city from LadyGo's own server-side city registry.
+  // This avoids relying on the separately enabled Yandex Geocoder merely to
+  // obtain locality context for Geosuggest.
+  let contextLocality = '';
+  if (hasContextPoint && !explicitCity) {
+    try {
+      contextLocality = await resolveAddressCityName(contextPoint);
+    } catch (error) {
+      console.warn('LadyGo service-city context lookup failed:', error?.message || error);
+    }
+    // Outside configured service cities, keep Yandex reverse-geocoding as a
+    // best-effort fallback when the Geocoder service is enabled.
+    if (!contextLocality) {
+      try {
+        const localityResults = await withLocationTimeout(
+          yandexSearchPoint({ latitude, longitude }, { kind: 'locality', resultPageSize: 3 }),
+          'Yandex locality lookup timed out',
+          6000
+        );
+        contextLocality = String(localityResults?.[0]?.name || '').trim();
+        if (!contextLocality) {
+          const formatted = String(localityResults?.[0]?.formattedAddress || '');
+          contextLocality = formatted.split(',').map(part => part.trim())
+            .find(part => part && !/^(россия|ставропольский край)$/i.test(part)) || '';
+        }
+      } catch (error) {
+        console.warn('LadyGo could not infer locality from Yandex:', error?.message || error);
+      }
+    }
+  }
+
+  const searchCity = explicitCity || contextLocality;
+  const variants = searchCity
+    ? [...new Set([
+        clean,
+        addressPart + ', ' + searchCity,
+        ...(canonicalStreetAddress ? [
+          canonicalStreetAddress + ', ' + searchCity,
+          canonicalStreetAddress + ', ' + searchCity + ', Россия'
+        ] : []),
+        addressPart + ', ' + searchCity + ', Россия'
+      ])]
+    : [clean, clean + ', Россия',
+       ...(canonicalStreetAddress ? [canonicalStreetAddress + ', Ставропольский край, Россия'] : [])];
+
   // boundedBy is only a ranking hint in Yandex Geocoder, not a hard fence.
   // This keeps "Горького 14" near the selected pickup instead of another city.
   const boundedBy = hasContextPoint && !explicitCity ? [

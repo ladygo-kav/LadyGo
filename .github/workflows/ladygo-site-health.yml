@@ -208,6 +208,120 @@ jobs:
         run: npm install --no-save --package-lock=false playwright
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: Verify the Yandex browser Geocoder and Geosuggest services
+        env:
+          YANDEX_MAPS_JS_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_JS_API_KEY }}
+          YANDEX_MAPS_SUGGEST_API_KEY: ${{ secrets.EXPO_PUBLIC_YANDEX_MAPS_SUGGEST_API_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { chromium } from 'playwright';
+          const jsKey = process.env.YANDEX_MAPS_JS_API_KEY;
+          const suggestKey = process.env.YANDEX_MAPS_SUGGEST_API_KEY;
+          if (!jsKey || !suggestKey) throw new Error('Production Yandex JavaScript API and Geosuggest keys must both be configured.');
+          for (const [label, request] of [
+            ['reverse', '43.90196,42.69439'],
+            ['forward', 'улица Горького, 14, Кисловодск, Россия']
+          ]) {
+            const url = new URL('https://geocode-maps.yandex.ru/v1/');
+            url.searchParams.set('apikey', jsKey);
+            url.searchParams.set('geocode', request);
+            url.searchParams.set('lang', 'ru_RU');
+            url.searchParams.set('format', 'json');
+            url.searchParams.set('results', '5');
+            try {
+              const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+              const text = await response.text();
+              let payload = null;
+              try { payload = JSON.parse(text); } catch {}
+              const features = payload?.response?.GeoObjectCollection?.featureMember;
+              console.log('YANDEX_HTTP_GEOCODER_' + label.toUpperCase() + '=' + JSON.stringify({
+                status: response.status,
+                ok: response.ok,
+                resultCount: Array.isArray(features) ? features.length : 0,
+                error: payload?.message || payload?.error || (response.ok ? '' : text.slice(0, 700))
+              }));
+            } catch (error) {
+              console.log('YANDEX_HTTP_GEOCODER_' + label.toUpperCase() + '_NETWORK_ERROR=' + String(error?.message || error));
+            }
+          }
+          const browser = await chromium.launch({ headless: true });
+          const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+          try {
+            const response = await page.goto('https://ladygo-kav.ru/', { waitUntil: 'domcontentloaded', timeout: 45000 });
+            if (!response || response.status() !== 200) throw new Error('LadyGo production site did not return HTTP 200.');
+            const apiUrl = 'https://api-maps.yandex.ru/2.1/?apikey=' + encodeURIComponent(jsKey)
+              + '&suggest_apikey=' + encodeURIComponent(suggestKey) + '&lang=ru_RU';
+            await page.addScriptTag({ url: apiUrl });
+            const report = await page.evaluate(async () => {
+              await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => reject(new Error('Yandex Maps API ready timeout')), 15000);
+                window.ymaps.ready(() => { clearTimeout(timer); resolve(); });
+              });
+              const coordinates = [43.90196, 42.69439];
+              const describe = item => ({
+                name: String(item?.properties?.get?.('name') || ''),
+                description: String(item?.properties?.get?.('description') || ''),
+                address: String(item?.properties?.get?.('metaDataProperty.GeocoderMetaData')?.Address?.formatted || ''),
+                point: item?.geometry?.getCoordinates?.() || null
+              });
+              const kinds = {};
+              let locality = '';
+              for (const kind of ['house', 'street', 'locality']) {
+                try {
+                  const response = await window.ymaps.geocode(coordinates, { kind, results: 5 });
+                  const collection = response?.geoObjects;
+                  const rows = [];
+                  for (let i = 0; i < Number(collection?.getLength?.() || 0); i += 1) rows.push(describe(collection.get(i)));
+                  kinds[kind] = rows;
+                  if (kind === 'locality') locality = rows[0]?.name || rows[0]?.address || '';
+                } catch (error) {
+                  kinds[kind] = { error: String(error?.message || error) };
+                }
+              }
+              let cityLookup = [];
+              if (locality) {
+                try {
+                  const response = await window.ymaps.geocode(locality, { results: 3 });
+                  for (let i = 0; i < Number(response?.geoObjects?.getLength?.() || 0); i += 1) cityLookup.push(describe(response.geoObjects.get(i)));
+                } catch (error) { cityLookup = [{ error: String(error?.message || error) }]; }
+              }
+              let forward = [];
+              let forwardError = '';
+              try {
+                const query = 'улица Горького, 14' + (locality ? ', ' + locality : '') + ', Россия';
+                const response = await window.ymaps.geocode(query, { results: 8 });
+                for (let i = 0; i < Number(response?.geoObjects?.getLength?.() || 0); i += 1) forward.push(describe(response.geoObjects.get(i)));
+              } catch (error) { forwardError = String(error?.message || error); }
+              let suggest = [];
+              let suggestError = '';
+              try {
+                const query = 'Горького 14' + (locality ? ', ' + locality : '');
+                suggest = (await window.ymaps.suggest(query, { results: 8 })).map(row => ({
+                  value: row.value || '', displayName: row.displayName || ''
+                }));
+              } catch (error) { suggestError = String(error?.message || error); }
+              return {
+                locality,
+                reverseCounts: Object.fromEntries(Object.entries(kinds).map(([key, value]) => [key, Array.isArray(value) ? value.length : 'error'])),
+                reverseErrors: Object.fromEntries(Object.entries(kinds).filter(([, value]) => !Array.isArray(value))),
+                cityLookupCount: cityLookup.length,
+                forwardCount: forward.length,
+                forwardError,
+                suggestCount: suggest.length,
+                suggestError,
+                examples: { locality: kinds.locality, forward: forward.slice(0, 3), suggest: suggest.slice(0, 5) }
+              };
+            });
+            console.log('YANDEX_ADDRESS_DIAGNOSTIC=' + JSON.stringify(report));
+            if (!report.locality || report.cityLookupCount < 1) throw new Error('Yandex reverse Geocoder cannot resolve the current pickup locality.');
+            if (report.forwardCount < 1) throw new Error('Yandex Geocoder cannot resolve a street/house query in the current pickup locality.');
+            if (report.suggestCount < 1 && report.suggestError) {
+              console.warn('Geosuggest unavailable; LadyGo must still display direct Geocoder fallback results: ' + report.suggestError);
+            }
+          } finally {
+            await browser.close();
+          }
+          NODE
       - name: Open production site and detect a stuck boot screen
         run: |
           node --input-type=module <<'NODE'
