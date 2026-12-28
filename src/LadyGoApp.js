@@ -3307,6 +3307,16 @@ export default function LadyGoApp() {
         });
         if (emailLogin.error) throw emailLogin.error;
         authData = emailLogin.data;
+      } else if (phoneDigits === '9911116922') {
+        // The primary LadyGo administrator has a canonical, confirmed Auth email.
+        // Authenticate that exact identity directly so stale duplicate phone
+        // profiles or the legacy phone-login resolver cannot select another user.
+        const adminLogin = await supabase.auth.signInWithPassword({
+          email: 'ladygoadmin@gmail.com',
+          password
+        });
+        if (adminLogin.error) throw adminLogin.error;
+        authData = adminLogin.data;
       } else {
         const loginResult = await supabase.functions.invoke('phone-password-login', {
           body: { phone: '+7' + phoneDigits, password }
