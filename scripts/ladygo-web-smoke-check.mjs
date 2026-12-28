@@ -70,7 +70,7 @@ assert.ok(read('public/sw.js').includes("['script', 'style', 'image', 'font'].in
 assert.ok(index.includes('manifest.webmanifest'));
 assert.ok(oldDownload.includes('Скачать APK'), 'Original Android download page is preserved at /download.html');
 assert.ok(!webRoot.includes('LadyGoDownloadBanner') && !webRoot.includes('ladygo-download-cta'), 'The old full-width download strip is removed from the browser app');
-assert.ok(app.includes('Скачать приложение') && app.includes('Скачать приложение ↓') && app.includes('https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download'), 'The compact direct APK download action uses the LadyGo download Worker');
+assert.ok(app.includes('Скачать приложение') && app.includes('Скачать приложение ↓') && app.includes('https://ladygo-kav.ru/download.html?autostart=1'), 'The compact direct APK download action uses the LadyGo download Worker');
 assert.ok(app.includes('mapViewportHeight * 0.78') && app.includes('Потяните вниз — открыть карту') && app.includes('gesture.dy > 18'), 'The route sheet handle expands the map to 78 percent of the available viewport when dragged down');
 assert.ok(mapWeb.includes('new maps.Map(hostRef.current, {') && mapWeb.includes('center: [lat, lon], zoom:'), 'Yandex Maps is initialized with the required state object, not an invalid four-argument constructor');
 assert.ok(mapWeb.includes('fitToViewport') && mapWeb.includes('ResizeObserver'), 'Yandex map resizes when the map viewport changes');
@@ -80,7 +80,7 @@ assert.ok(staticAssetLoader.includes('api.ladygo-kav.ru/app-static') && staticAs
 assert.ok(app.includes("https://ladygo-kav.ru/app-update.json") && app.includes("https://ladygo-kav.ru/download.html") && !app.includes('ladygo.pages.dev/#download'), 'App update prompts and fallback links use the canonical custom domain');
 assert.equal(publicUpdatePolicy.enabled, true);
 assert.equal(publicUpdatePolicy.minimumVersion, '1.17.57');
-assert.equal(publicUpdatePolicy.downloadUrl, 'https://api.ladygo-kav.ru/supabase/functions/v1/ladygo-apk-download');
+assert.equal(publicUpdatePolicy.downloadUrl, 'https://ladygo-kav.ru/download.html?autostart=1');
 assert.ok(!index.includes('ladygo.pages.dev') && index.includes('https://ladygo-kav.ru/'), 'Web metadata is canonical to ladygo-kav.ru, not pages.dev');
 assert.ok(publicIndex.includes('%WEB_TITLE%') && publicIndex.includes('https://ladygo-kav.ru/') && publicIndex.includes('ladygo-kav.ru/og-cover.svg') && publicIndex.includes('/manifest.webmanifest'), 'Expo Metro uses the public HTML template with the LadyGo title, canonical domain, social image and PWA metadata');
 assert.ok(!mapWeb.toLowerCase().includes('maplibre') && !mapWeb.toLowerCase().includes('openstreetmap') && !mapWeb.includes('google.com/maps'));
