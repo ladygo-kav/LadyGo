@@ -928,13 +928,8 @@ export default function LadyGoApp() {
     return () => subscription.remove();
   }, [mandatoryUpdate]);
   const [email, setEmail] = useState('');
-  const [showRecoveryEmail, setShowRecoveryEmail] = useState(false);
-  const [emailRecoveryCooldown, setEmailRecoveryCooldown] = useState(0);
-  const emailRecoveryRequestInFlightRef = useRef(false);
   const [phoneDigitsInput, setPhoneDigitsInput] = useState('');
   const [password, setPassword] = useState('');
-  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
   const [register, setRegister] = useState(false);
   const [loginWithEmail, setLoginWithEmail] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
@@ -943,11 +938,6 @@ export default function LadyGoApp() {
   const [profileLoadError, setProfileLoadError] = useState('');
   const [webAccessMessage, setWebAccessMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (emailRecoveryCooldown <= 0) return undefined;
-    const timeout = setTimeout(() => setEmailRecoveryCooldown(value => Math.max(0, value - 1)), 1000);
-    return () => clearTimeout(timeout);
-  }, [emailRecoveryCooldown]);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState('ride');
   const [pickupText, setPickupText] = useState('');
@@ -1454,7 +1444,6 @@ export default function LadyGoApp() {
     let listener = null;
     try {
       const authListener = supabase?.auth.onAuthStateChange((event, next) => {
-        if (event === 'PASSWORD_RECOVERY') setPasswordRecoveryMode(true);
         const eventSequence = ++authEventSequenceRef.current;
         profileLoadSequenceRef.current += 1;
         const nextUserId = next?.user?.id || null;
@@ -1481,38 +1470,12 @@ export default function LadyGoApp() {
       if (alive) setBoot(false);
     }
 
-    // Password reset emails return a PKCE code to the installed app.
-    // Handle both warm links and cold starts, and exchange each URL only once.
-    const handledRecoveryUrls = new Set();
-    const handleRecoveryUrl = async rawUrl => {
-      if (!supabase || typeof rawUrl !== 'string'
-          || !/^ladygo:\/\/reset-password(?:[?#]|$)/i.test(rawUrl)
-          || handledRecoveryUrls.has(rawUrl)) return;
-      handledRecoveryUrls.add(rawUrl);
-      try {
-        const code = new URL(rawUrl).searchParams.get('code');
-        if (!code) throw new Error('В ссылке восстановления отсутствует код подтверждения.');
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) throw error;
-        if (alive) setPasswordRecoveryMode(true);
-      } catch (error) {
-        console.warn('LadyGo password recovery link failed:', error?.message || error);
-        if (alive) Alert.alert('Ссылка недействительна', 'Запросите новое письмо для восстановления пароля и откройте самую свежую ссылку.');
-      }
-    };
-    const recoveryLinkSubscription = Linking.addEventListener('url', ({ url }) => {
-      void handleRecoveryUrl(url);
-    });
-    Linking.getInitialURL().then(handleRecoveryUrl).catch(error => {
-      console.warn('LadyGo initial recovery link check failed:', error?.message || error);
-    });
 
     return () => {
       alive = false;
       clearTimeout(bootTimeout);
       clearTimeout(bootFailSafe);
       listener?.unsubscribe?.();
-      recoveryLinkSubscription.remove();
     };
   }, [loadProfile]);
 
@@ -3038,66 +3001,6 @@ export default function LadyGoApp() {
       if (duplicate) setRatedOrderIds(current => [...new Set([...current, order.id])]);
     } finally { setRatingSaving(false); }
   };
-  const openPhonePasswordRecovery = () => {
-    setShowRecoveryEmail(true);
-    setEmail('');
-    Keyboard.dismiss();
-  };
-
-  const closePhonePasswordRecovery = () => {
-    setShowRecoveryEmail(false);
-    Keyboard.dismiss();
-  };
-
-  const sendPasswordRecovery = async () => {
-    if (!supabase) return Alert.alert('Сервис недоступен', 'Не удалось подключиться к сервису восстановления LadyGo.');
-    if (emailRecoveryRequestInFlightRef.current || busy) return;
-    if (emailRecoveryCooldown > 0) {
-      return Alert.alert('Подожди немного', 'Повторно запросить письмо можно через ' + emailRecoveryCooldown + ' сек.');
-    }
-    const recoveryEmail = email.trim().toLowerCase();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recoveryEmail)) {
-      return Alert.alert('Укажите email', 'Введите email, который использовали при регистрации LadyGo.');
-    }
-    emailRecoveryRequestInFlightRef.current = true;
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(recoveryEmail, {
-        redirectTo: Platform.OS === 'web' ? window.location.origin + '/' : 'ladygo://reset-password'
-      });
-      if (error) throw error;
-      setShowRecoveryEmail(false);
-      setEmailRecoveryCooldown(60);
-      Alert.alert('Проверьте почту', 'Если аккаунт с таким email существует, отправлена ссылка для создания нового пароля. Проверьте папки «Входящие» и «Спам».');
-    } catch (error) {
-      const code = String(error?.code || error?.name || '').toLowerCase();
-      const status = Number(error?.status || error?.statusCode || 0);
-      if (/over_email_send_rate_limit|email rate limit exceeded/.test(code) || status === 429) {
-        setEmailRecoveryCooldown(60);
-        Alert.alert('Почтовый лимит временно исчерпан', 'Supabase отклонил отправку письма из-за лимита. Повторные запросы сейчас не помогут. Для надёжного сброса пароля нужно подключить собственный SMTP-сервис к Supabase.');
-      } else {
-        Alert.alert('Не удалось отправить письмо', translateError(error));
-      }
-    } finally {
-      emailRecoveryRequestInFlightRef.current = false;
-      setBusy(false);
-    }
-  };
-
-  const saveRecoveredPassword = async () => {
-    if (newPassword.length < 6) return Alert.alert('Слишком короткий пароль', 'Новый пароль должен содержать не менее 6 символов.');
-    setBusy(true);
-    try {
-      const { error } = await supabase.auth.updateUser({ password: newPassword });
-      if (error) throw error;
-      setPasswordRecoveryMode(false);
-      setNewPassword('');
-      Alert.alert('Пароль изменён', 'Теперь можно войти в LadyGo с новым паролем.');
-    } catch (error) {
-      Alert.alert('Не удалось изменить пароль', translateError(error));
-    } finally { setBusy(false); }
-  };
-
   const signIn = async () => {
     if (!supabase) return Alert.alert('Сервис временно недоступен', 'Не удалось подключиться к сервису авторизации. Проверь интернет и попробуй ещё раз.');
     if (!legalAccepted) return Alert.alert('Нужно принять условия', 'Для входа и регистрации отметь согласие с условиями поездки и политикой конфиденциальности.');
@@ -3194,7 +3097,6 @@ export default function LadyGoApp() {
       }
       setLegalAccepted(false);
       setLegalExpanded(false);
-      setShowRecoveryEmail(false);
     } catch (e) {
       const authErrorText = String(e?.message || e || '');
       if (register && /LADYGO_PHONE_ALREADY_REGISTERED|этот номер уже может быть привязан к действующему аккаунту/i.test(authErrorText)) {
@@ -3602,12 +3504,9 @@ export default function LadyGoApp() {
     setTab('ride');
     setRegister(false);
     setLoginWithEmail(false);
-    setShowRecoveryEmail(false);
-    setPasswordRecoveryMode(false);
     setPhoneDigitsInput('');
     setEmail('');
     setPassword('');
-    setNewPassword('');
     setLegalAccepted(false);
     setLegalExpanded(false);
     setWebAccessMessage('');
@@ -3868,12 +3767,6 @@ export default function LadyGoApp() {
   </SafeAreaView>;
 
   if (boot || authFinalizing) return <View style={st.loading}><ActivityIndicator size="large" color={P.green}/><Text style={st.muted}>Загружаем LadyGo…</Text></View>;
-  if (showRecoveryEmail) return <SafeAreaView style={st.auth}><StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/><KeyboardAvoidingView style={st.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><View style={[st.authCard,{margin:20,marginTop:40}]}><Text style={st.heading}>Восстановление пароля</Text><Text style={st.muted}>Укажите email, привязанный к аккаунту LadyGo. Мы отправим ссылку для создания нового пароля.</Text>
-    <Text style={{color:P.muted,fontSize:12,fontWeight:'700'}}>Email аккаунта LadyGo</Text><TextInput style={st.authInput} value={email} onChangeText={setEmail} placeholder="name@example.com" placeholderTextColor="#9AA19B" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="emailAddress" autoComplete="email"/>
-    <TouchableOpacity style={[st.primaryBtn,(busy||emailRecoveryCooldown>0)&&st.disabled]} onPress={sendPasswordRecovery} disabled={busy||emailRecoveryCooldown>0}><Text style={st.primaryText}>{busy?'Отправляем…':emailRecoveryCooldown>0?'Подождите '+emailRecoveryCooldown+' сек.':'Отправить ссылку для сброса'}</Text></TouchableOpacity>
-    <Text style={{color:P.muted,fontSize:11,lineHeight:16}}>После отправки проверьте папки «Входящие» и «Спам». Ссылка откроет LadyGo для установки нового пароля.</Text>
-    <TouchableOpacity onPress={closePhonePasswordRecovery} disabled={busy} style={{alignSelf:'center',paddingVertical:8}}><Text style={st.switchText}>Назад ко входу</Text></TouchableOpacity></View></KeyboardAvoidingView></SafeAreaView>;
-    if (passwordRecoveryMode) return <SafeAreaView style={st.auth}><StatusBar hidden={true} barStyle="dark-content" backgroundColor={P.white}/><KeyboardAvoidingView style={st.authKeyboard} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}><View style={[st.authCard,{margin:20,marginTop:40}]}><Text style={st.heading}>Новый пароль</Text><Text style={st.muted}>Придумайте пароль не короче 6 символов.</Text><TextInput style={st.authInput} value={newPassword} onChangeText={setNewPassword} placeholder="Новый пароль" secureTextEntry autoCapitalize="none" textContentType="newPassword"/><TouchableOpacity style={[st.primaryBtn,busy&&st.disabled]} onPress={saveRecoveredPassword} disabled={busy}><Text style={st.primaryText}>{busy?'Сохраняем…':'Сохранить пароль'}</Text></TouchableOpacity></View></KeyboardAvoidingView></SafeAreaView>;
   if (session?.user?.id && profile?.id !== session.user.id) return <SafeAreaView style={st.loading}>
     <StatusBar hidden={true} barStyle="dark-content" backgroundColor="#F5F7F6"/>
     {profileLoadError ? <>
@@ -3912,7 +3805,7 @@ export default function LadyGoApp() {
           </View>
         </View>
         <TextInput style={st.authInput} value={email} onChangeText={setEmail} placeholder="Электронная почта" placeholderTextColor="#9AA19B" autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress"/>
-        <Text style={{ color: P.muted, fontSize: 11, lineHeight: 16 }}>Email нужен для восстановления пароля. Сохрани его: он также поможет войти, если у номера есть старые дубли.</Text>
+        <Text style={{ color: P.muted, fontSize: 11, lineHeight: 16 }}>Email используется для входа в аккаунт и служебных уведомлений.</Text>
       </> : loginWithEmail ? <View style={{ gap: 7 }}>
         <Text style={{ color: P.muted, fontSize: 12, fontWeight: '700' }}>Email аккаунта</Text>
         <TextInput
@@ -3946,7 +3839,7 @@ export default function LadyGoApp() {
         </View>
       </View>}
       {!register && <TouchableOpacity
-        onPress={() => { setLoginWithEmail(value => !value); setShowRecoveryEmail(false); Keyboard.dismiss(); }}
+        onPress={() => { setLoginWithEmail(value => !value); Keyboard.dismiss(); }}
         disabled={busy}
         style={{ alignSelf: 'flex-start', paddingVertical: 3 }}
         accessibilityRole="button"
@@ -3970,20 +3863,6 @@ export default function LadyGoApp() {
         accessibilityLabel={register ? 'Пароль для нового аккаунта' : 'Пароль аккаунта'}
         returnKeyType="done"
       />
-      {!register && <View style={{ gap: 8 }}>
-        <TouchableOpacity onPress={openPhonePasswordRecovery} disabled={busy} style={{ alignSelf: 'flex-end', paddingVertical: 5 }}>
-          <Text style={{ color: P.green, fontSize: 12, fontWeight: '800' }}>Забыли пароль?</Text>
-        </TouchableOpacity>
-        {showRecoveryEmail && <>
-          <TextInput style={st.authInput} value={email} onChangeText={setEmail} placeholder="Email для сброса пароля" placeholderTextColor="#9AA19B" autoCapitalize="none" keyboardType="email-address" textContentType="emailAddress"/>
-          <TouchableOpacity style={[st.primaryBtn, busy && st.disabled]} onPress={sendPasswordRecovery} disabled={busy}>
-            <Text style={st.primaryText}>{busy ? 'Отправляем…' : 'Отправить ссылку для сброса'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => { setShowRecoveryEmail(false); setEmail(''); Keyboard.dismiss(); }} disabled={busy} style={{ alignSelf: 'center', paddingVertical: 4 }}>
-            <Text style={{ color: P.muted, fontSize: 12, fontWeight: '700' }}>Отмена</Text>
-          </TouchableOpacity>
-        </>}
-      </View>}
       <TouchableOpacity onPress={() => setLegalAccepted(value => !value)} activeOpacity={0.8} accessibilityRole="checkbox" accessibilityState={{ checked: legalAccepted }} style={{flexDirection:'row',alignItems:'flex-start',gap:10,paddingVertical:10}}>
         <View style={{width:22,height:22,borderRadius:6,borderWidth:1.5,borderColor:legalAccepted?P.green:'#AAB5AC',backgroundColor:legalAccepted?P.green:'#FFFFFF',alignItems:'center',justifyContent:'center'}}><Text style={{color:'#FFFFFF',fontSize:15,fontWeight:'900'}}>{legalAccepted?'✓':''}</Text></View>
         <Text style={{flex:1,color:P.ink,fontSize:12,lineHeight:18}}>Я принимаю условия поездки и политику конфиденциальности LadyGo.</Text>
@@ -4002,7 +3881,7 @@ export default function LadyGoApp() {
         </ScrollView>
       </View>}
       <TouchableOpacity style={[st.primaryBtn,!legalAccepted&&st.disabled]} onPress={signIn} disabled={busy||!legalAccepted}>{busy ? <ActivityIndicator color="#fff"/> : <Text style={st.primaryText}>{register ? 'Зарегистрироваться' : 'Войти'}</Text>}</TouchableOpacity>
-      <TouchableOpacity onPress={() => { setRegister(value => !value); setLoginWithEmail(false); setShowRecoveryEmail(false); Keyboard.dismiss(); }}><Text style={st.switchText}>{register ? 'Уже есть аккаунт? Войти' : 'Создать новый аккаунт'}</Text></TouchableOpacity>
+      <TouchableOpacity onPress={() => { setRegister(value => !value); setLoginWithEmail(false); Keyboard.dismiss(); }}><Text style={st.switchText}>{register ? 'Уже есть аккаунт? Войти' : 'Создать новый аккаунт'}</Text></TouchableOpacity>
     </View>
     <Text style={st.footnote}>Создано независимым автором · tg: @acyma</Text>
     </ScrollView>
