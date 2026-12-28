@@ -113,7 +113,7 @@ const fetchWithTimeout = async (input, init = {}) => {
         && String(response.headers.get('content-type') || '').toLowerCase().includes('text/html');
       const retryableTransientResponse = RETRYABLE_HTTP_STATUSES.has(response.status)
         && !(safeSignUp && response.status === 500);
-      if (retryable && (authRouteFallback || gatewayHtmlNotFound || retryableTransientResponse) && attempt < targets.length - 1) {
+      if ((gatewayHtmlNotFound || (retryable && (authRouteFallback || retryableTransientResponse))) && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
         continue;
