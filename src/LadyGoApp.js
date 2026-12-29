@@ -248,6 +248,48 @@ const TARIFFS = [
 ];
 const STATUS = { draft: 'Маршрут сохранён', saved: 'Тестовая заявка сохранена', new: 'Ищем водителя', accepted: 'Назначен', arrived: 'На месте', in_progress: 'В пути', completed: 'Завершена', cancelled: 'Отменена', declined: 'Отклонена' };
 
+// Original LadyGo web sound identity: short, soft synthesized chimes.
+let ladyGoWebAudioContext = null;
+function unlockLadyGoWebAudio() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    if (!ladyGoWebAudioContext) ladyGoWebAudioContext = new AudioContextClass();
+    if (ladyGoWebAudioContext.state === 'suspended') void ladyGoWebAudioContext.resume();
+  } catch (error) {
+    console.warn('LadyGo web audio is unavailable:', error?.message || error);
+  }
+}
+function playLadyGoWebChime(kind = 'status') {
+  const context = ladyGoWebAudioContext;
+  if (Platform.OS !== 'web' || !context || context.state !== 'running') return;
+  const patterns = {
+    accepted: [659.25, 830.61],
+    arrived: [783.99, 987.77, 1174.66],
+    in_progress: [523.25, 659.25],
+    completed: [659.25, 783.99, 1046.5],
+    cancelled: [493.88, 392],
+    offer: [880, 1174.66, 880]
+  };
+  const notes = patterns[kind] || [587.33, 783.99];
+  const startAt = context.currentTime + 0.025;
+  notes.forEach((frequency, index) => {
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const start = startAt + index * 0.105;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(0.045, start + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.205);
+  });
+}
+
 // Normalize database rows before they reach React Native renderers. Keep this at the data boundary.
 const historyText = (value, fallback = '') => {
   if (typeof value === 'string') return value.trim() || fallback;
@@ -1356,6 +1398,36 @@ export default function LadyGoApp() {
   const [driverFreeze, setDriverFreeze] = useState(null);
   const activeDriverOrder = driverOrders.find(order => order.driver_id === session?.user?.id
     && ['accepted','arrived','in_progress'].includes(order.status));
+  const previousSoundStatusRef = useRef(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const unlock = () => unlockLadyGoWebAudio();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('touchstart', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('touchstart', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const status = activeOrder?.status || null;
+    const previous = previousSoundStatusRef.current;
+    previousSoundStatusRef.current = status;
+    if (!previous || !status || previous === status) return;
+    if (['accepted','arrived','in_progress','completed','cancelled','declined'].includes(status)) {
+      playLadyGoWebChime(status === 'declined' ? 'cancelled' : status);
+    }
+  }, [activeOrder?.id, activeOrder?.status]);
+  const previousOfferSoundRef = useRef(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !incomingOffer?.offer_id) return;
+    if (previousOfferSoundRef.current === incomingOffer.offer_id) return;
+    previousOfferSoundRef.current = incomingOffer.offer_id;
+    playLadyGoWebChime('offer');
+  }, [incomingOffer?.offer_id]);
   useEffect(() => {
     if (activeDriverOrder?.status !== 'arrived' || !activeDriverOrder?.arrived_at) return;
     setDriverWaitingClockNow(Date.now());
@@ -2020,7 +2092,7 @@ export default function LadyGoApp() {
       }
     };
     void refreshActiveOrder();
-    const timer = setInterval(refreshActiveOrder, 4000);
+    const timer = setInterval(refreshActiveOrder, 1200);
     return () => { alive = false; clearInterval(timer); };
   }, [session?.user?.id, profile?.role, loadOrders]);
 
@@ -2294,7 +2366,7 @@ export default function LadyGoApp() {
     // Poll active trip state while order-table Realtime visibility is intentionally restricted.
     const refresh = setInterval(() => {
       if (AppState.currentState === 'active') void loadDriverOrders();
-    }, 15000);
+    }, 3000);
     return () => { clearInterval(refresh); supabase.removeChannel(channel); };
   }, [profile?.role, session?.user?.id, loadDriverOrders]);
 
