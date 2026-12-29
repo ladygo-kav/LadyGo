@@ -4172,6 +4172,19 @@ export default function LadyGoApp() {
     ]);
   };
 
+  // Keep the exact same normalized stop list for quote creation and final
+  // order submission. The last selected stop is the final destination; only
+  // preceding points belong in route_stops. The pricing service expects flat
+  // latitude/longitude/address objects, never nested stop.point records.
+  const quotedRouteStops = destinationStops.length
+    ? [destination, ...destinationStops.slice(0, -1).map(stop => stop.point)]
+        .map((point, index) => ({
+          latitude: Number(point?.latitude),
+          longitude: Number(point?.longitude),
+          address: [destinationText, ...destinationStops.slice(0, -1).map(stop => stop.address)][index]
+        }))
+    : [];
+
   const quoteInputKey = JSON.stringify({
     pickup: pickup ? [Number(pickup.latitude), Number(pickup.longitude)] : null,
     destination: destination ? [Number(destination.latitude), Number(destination.longitude)] : null,
@@ -4198,7 +4211,7 @@ export default function LadyGoApp() {
       setRouteInfo(null);
       try {
         const { data, error } = await supabase.functions.invoke('pricing-service', {
-          body: { action: 'quote', tariff_id: tariff, points: [pickup, destination, ...destinationStops.map(stop => stop.point)], route_stops: destinationStops.length ? [destination, ...destinationStops.slice(0, -1).map(stop => stop.point)].map((point, index) => ({ ...point, address: [destinationText, ...destinationStops.map(stop => stop.address)][index] })) : [] }
+          body: { action: 'quote', tariff_id: tariff, points: [pickup, destination, ...destinationStops.map(stop => stop.point)], route_stops: quotedRouteStops }
         });
         if (error) throw error;
         if (!alive || !data?.price_token) {
@@ -4285,7 +4298,7 @@ export default function LadyGoApp() {
           destination_lng: Number(finalDestination.longitude),
           pickup_address: pickupText,
           destination_address: orderedDestinationAddress,
-          route_stops: destinationStops,
+          route_stops: quotedRouteStops,
           payment_method: payment,
           passenger_phone: phone.trim() || profile?.phone || '',
           scheduled_at: scheduledAt

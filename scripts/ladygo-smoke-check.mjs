@@ -49,6 +49,7 @@ const androidWorkflow = readFileSync(new URL('../.github/workflows/android-apk.y
 assert.ok(androidWorkflow.includes('test "$MIN_SDK" -ge 28'), 'Release workflow rejects APKs below Android 9');
 assert.ok(androidWorkflow.includes('roots = [Path("android"), Path("node_modules")]') && androidWorkflow.includes('pluginManagement') && androidWorkflow.includes('maven-central.storage-download.googleapis.com/maven2/') && androidWorkflow.includes('kotlin_mirror') && androidWorkflow.includes('url = uri('), 'Gradle mirror covers React Native settings-plugin dependencies using Groovy and Kotlin DSL syntax');
 assert.ok(app.includes("action: 'quote'") && app.includes("action: 'create_order'"), 'Quotes and order creation go through pricing-service');
+assert.ok(app.includes('const quotedRouteStops = destinationStops.length') && app.includes('route_stops: quotedRouteStops') && app.includes('latitude: Number(point?.latitude)') && app.includes('longitude: Number(point?.longitude)'), 'Quote and create-order use the same flat, normalized intermediate stop list');
 assert.ok(app.includes('passenger_phone: phone.trim()'), 'Passenger contact phone entered at checkout is sent to the server-side order RPC');
 assert.ok(app.includes('buildRoadRoute') && app.includes("supabase.functions.invoke('pricing-service'") && app.includes("action: 'route'"), 'Passenger and driver road routes use server-side OSRM through pricing-service');
 assert.ok(app.includes('cameraRef.current.fitMarkers') && app.includes('YandexMapView') && app.includes('YandexPolyline'), 'Yandex MapKit frames the route and renders native route geometry');
@@ -108,9 +109,9 @@ assert.ok(app.includes("tab === 'history' && (profile?.role === 'passenger' || p
 assert.ok(app.includes("[['all','Все'],['completed','Завершённые'],['cancelled','Отменённые']]") && app.includes('const historyRows = useMemo') && app.includes('safe history render fallback'), 'Shared history filters and normalizes rows with a guarded empty state');
 assert.ok(app.includes('data.map(normalizeHistoryOrder).filter(Boolean)'), 'Passenger and driver history discard malformed rows before state updates');
 assert.ok(app.includes('historyText(order.pickup_address') && app.includes('historyText(order.destination_address'), 'Driver history renders safe address strings');
-assert.equal(config.expo.version, '1.17.75', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000039, 'Android versionCode is higher than the previous released APK');
-assert.equal(packageJson.version, '1.17.75', 'Package and Expo versions match');
+assert.equal(config.expo.version, '1.17.76', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000040, 'Android versionCode is higher than the previous released APK');
+assert.equal(packageJson.version, '1.17.76', 'Package and Expo versions match');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,tariff_id,estimated_price_rub') && multiStopMigration.includes('p_route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
@@ -327,8 +328,8 @@ assert.equal(packageJson.dependencies['expo-image-manipulator'], '~55.0.21', 'Ph
 const adminHistoryLoader = app.slice(app.indexOf('const adminOrdersLoadPromiseRef = useRef(null);'), app.indexOf('const loadAdminApplications ='));
 assert.ok(adminHistoryLoader.includes('adminOrdersLoadPromiseRef.current') && adminHistoryLoader.includes('setTimeout(resolve, 700)'), 'Admin trip history reads are deduplicated and retry transient network failures once');
 assert.ok(!adminHistoryLoader.includes('Alert.alert') && adminHistoryLoader.includes('previous data retained'), 'Admin trip history background failures never show disruptive modal alerts or clear the last good data');
-assert.equal(config.expo.version, '1.17.75', 'Requested release version is set');
-assert.equal(config.expo.android.versionCode, 2000000039, 'Android versionCode is incremented for the new in-place update');
+assert.equal(config.expo.version, '1.17.76', 'Requested release version is set');
+assert.equal(config.expo.android.versionCode, 2000000040, 'Android versionCode is incremented for the new in-place update');
 assert.ok(app.includes('destinationStops.map(stop => stop.point)') && app.includes("setSearchField('stop:'+destinationStops.length)") && app.includes('orderedDestinationAddress'), 'Passenger can add and edit ordered intermediate destinations and the complete route is sent with the quote/order');
 assert.ok(pricingService.includes('route_stops:routeStops') && pricingService.includes('p_route_stops:Array.isArray(quote.breakdown?.route_stops)') && pricingService.includes('Промежуточные остановки не совпадают'), 'Pricing validates stop coordinates and persists the exact quoted stop list');
 assert.ok(multiStopMigration.includes('add column if not exists route_stops jsonb') && multiStopMigration.includes('p_route_stops jsonb') && multiStopMigration.includes('route_stops,v_quote.tariff_id'), 'Orders persist the intermediate stops in their original order');
