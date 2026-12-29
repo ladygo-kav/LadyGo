@@ -1,7 +1,7 @@
 {
   "enabled": true,
-  "minimumVersion": "1.17.77",
-  "policyRevision": "1.17.77-1",
+  "minimumVersion": "1.17.76",
+  "policyRevision": "1.17.76-1",
   "title": "Обновите приложение",
   "message": "Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.",
   "downloadUrl": "https://ladygo-kav.ru/download.html?autostart=1"

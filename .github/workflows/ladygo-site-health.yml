@@ -64,7 +64,6 @@ jobs:
           ROUTE_CODE="$(curl -sS --max-time 25 -G \
             --data-urlencode 'waypoints=55.7558,37.6173|55.7512,37.6184' \
             --data-urlencode 'mode=driving' \
-            --data-urlencode 'traffic=enabled' \
             -o /tmp/ladygo-yandex-route.json -w '%{http_code}' \
             'https://ladygo-edge-router.nasral08-16.workers.dev/api/yandex/route' 2>&1 || true)"
           if [ "$ROUTE_CODE" = "200" ] && jq -e '.route.legs | length > 0' /tmp/ladygo-yandex-route.json >/dev/null 2>&1; then

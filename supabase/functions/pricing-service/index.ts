@@ -25,7 +25,6 @@ async function getRoadRoute(points:any[]) {
     const target=new URL(endpoints[index]);
     target.searchParams.set("waypoints",waypoints);
     target.searchParams.set("mode","driving");
-    target.searchParams.set("traffic","enabled");
     let response:Response;
     try{
       response=await fetch(target.toString(),{method:"GET",headers:{Accept:"application/json"},signal:AbortSignal.timeout(16000)});
