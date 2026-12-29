@@ -80,7 +80,7 @@ jobs:
       - name: Check Expo dependency compatibility
         run: npx expo-doctor
       - name: Set up Deno for Edge Function checks
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@v2.0.5
         with:
           deno-version: v2.x
       - name: Type-check Supabase Edge Functions
