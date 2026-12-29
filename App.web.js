@@ -12,25 +12,41 @@ function playLadyGoTone(kind = 'tap') {
   if (!AudioContextClass) return;
   const context = window.__ladygoAudioContext || (window.__ladygoAudioContext = new AudioContextClass());
   if (context.state === 'suspended') context.resume().catch(() => {});
-  const now = context.currentTime;
-  const notes = kind === 'success' ? [523.25, 659.25, 783.99]
-   : kind === 'warning' ? [392, 311]
-   : kind === 'notification' ? [659.25, 880, 1046.5]
-   : [587.33, 783.99];
-  notes.forEach((frequency, index) => {
-   const start = now + index * (kind === 'warning' ? 0.075 : 0.055);
+  const now = context.currentTime + 0.008;
+  const patterns = {
+   tap:        { notes:[740, 988], type:'sine',       step:0.038, peak:0.026, length:0.105 },
+   navigation: { notes:[587, 740, 880], type:'sine',  step:0.042, peak:0.032, length:0.13 },
+   toggle:     { notes:[660, 880], type:'triangle',  step:0.045, peak:0.03, length:0.12 },
+   success:    { notes:[523.25, 659.25, 783.99, 1046.5], type:'sine', step:0.065, peak:0.045, length:0.22 },
+   warning:    { notes:[440, 349.23, 293.66], type:'triangle', step:0.075, peak:0.04, length:0.2 },
+   notification:{notes:[659.25, 880, 1174.66], type:'sine', step:0.105, peak:0.05, length:0.28 }
+  };
+  const pattern = patterns[kind] || patterns.tap;
+  pattern.notes.forEach((frequency, index) => {
+   const start = now + index * pattern.step;
    const oscillator = context.createOscillator();
    const gain = context.createGain();
-   oscillator.type = kind === 'warning' ? 'triangle' : 'sine';
+   const overtone = context.createOscillator();
+   const overtoneGain = context.createGain();
+   oscillator.type = pattern.type;
    oscillator.frequency.setValueAtTime(frequency, start);
-   oscillator.frequency.exponentialRampToValueAtTime(frequency * (kind === 'warning' ? 0.88 : 1.035), start + 0.085);
+   oscillator.frequency.exponentialRampToValueAtTime(frequency * 1.012, start + 0.07);
+   overtone.type = 'sine';
+   overtone.frequency.setValueAtTime(frequency * 2.01, start);
    gain.gain.setValueAtTime(0.0001, start);
-   gain.gain.exponentialRampToValueAtTime(kind === 'tap' ? 0.045 : 0.065, start + 0.012);
-   gain.gain.exponentialRampToValueAtTime(0.0001, start + (kind === 'tap' ? 0.105 : 0.19));
+   gain.gain.exponentialRampToValueAtTime(pattern.peak, start + 0.012);
+   gain.gain.exponentialRampToValueAtTime(0.0001, start + pattern.length);
+   overtoneGain.gain.setValueAtTime(0.0001, start);
+   overtoneGain.gain.exponentialRampToValueAtTime(pattern.peak * 0.16, start + 0.014);
+   overtoneGain.gain.exponentialRampToValueAtTime(0.0001, start + pattern.length * 0.72);
    oscillator.connect(gain);
    gain.connect(context.destination);
+   overtone.connect(overtoneGain);
+   overtoneGain.connect(context.destination);
    oscillator.start(start);
-   oscillator.stop(start + 0.205);
+   overtone.start(start);
+   oscillator.stop(start + pattern.length + 0.02);
+   overtone.stop(start + pattern.length);
   });
  } catch (error) {
   // Audio is optional: blocked autoplay or unsupported devices must never affect ordering.
