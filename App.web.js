@@ -43,7 +43,7 @@ function LadyGoWebSounds() {
   catch (error) { return true; }
  });
  const enabledRef = React.useRef(enabled);
- React.useEffect(() => { enabledRef.current = enabled; }, [enabled]);
+ React.useEffect(() => { enabledRef.current = enabled; window.__ladygoSoundEnabled = enabled; }, [enabled]);
  React.useEffect(() => {
   if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
   let lastPlayedAt = 0;
@@ -55,7 +55,7 @@ function LadyGoWebSounds() {
   };
   const handleClick = event => {
    const target = event.target instanceof Element ? event.target : null;
-   if (!target || target.closest('[data-ladygo-sound-toggle]')) return;
+   if (!target || target.closest('[data-ladygo-sound-toggle]') || target.closest('[aria-label^="Выключить звуки LadyGo"]') || target.closest('[aria-label^="Включить звуки LadyGo"]')) return;
    const control = target.closest('button,a,[role="button"],[role="tab"],[role="menuitem"],input[type="checkbox"],input[type="radio"],select');
    if (!control || control.disabled || control.getAttribute('aria-disabled') === 'true') return;
    if (!enabledRef.current) return;
