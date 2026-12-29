@@ -7,7 +7,7 @@ const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
   "Access-Control-Allow-Headers": "Range",
-  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, Content-Disposition, X-LadyGo-Version",
+  "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, Content-Disposition, X-LadyGo-Version, X-LadyGo-Asset-Name",
   "Vary": "Origin",
 };
 
@@ -42,24 +42,32 @@ Deno.serve(async (req: Request) => {
     if (release?.draft || release?.prerelease || !Array.isArray(release?.assets)) {
       return text("Последний стабильный APK пока недоступен", 503);
     }
-    const asset = release.assets.find((item: any) =>
-      item?.name === "LadyGo.apk"
-      && item?.state === "uploaded"
+    const version = String(release.tag_name || "").replace(/^v/, "");
+    if (!/^\d+\.\d+\.\d+$/.test(version)) {
+      return text("Некорректный номер версии последнего релиза", 502);
+    }
+    const isUsableApk = (item: any) =>
+      item?.state === "uploaded"
       && Number(item?.size) > 0
       && typeof item?.browser_download_url === "string"
-      && item.browser_download_url.startsWith("https://")
+      && item.browser_download_url.startsWith("https://");
+    // Prefer the versioned asset. The stable alias remains a compatibility fallback.
+    const asset = release.assets.find((item: any) =>
+      item?.name === `LadyGo.${version}.apk` && isUsableApk(item)
+    ) || release.assets.find((item: any) =>
+      item?.name === "LadyGo.apk" && isUsableApk(item)
     );
     if (!asset) return text("В последнем стабильном релизе нет APK", 404);
 
-    const version = String(release.tag_name || "").replace(/^v/, "");
     const baseHeaders = {
       ...cors,
       "Content-Type": "application/vnd.android.package-archive",
-      "Content-Disposition": 'attachment; filename="LadyGo.apk"',
+      "Content-Disposition": `attachment; filename="LadyGo.${version}.apk"; filename*=UTF-8''LadyGo.${version}.apk`,
       "Content-Length": String(asset.size),
       "Accept-Ranges": "bytes",
       "Cache-Control": "no-store, no-cache, must-revalidate",
       "X-LadyGo-Version": version,
+      "X-LadyGo-Asset-Name": `LadyGo.${version}.apk`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
     };
