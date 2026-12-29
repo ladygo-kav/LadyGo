@@ -49,15 +49,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
       - name: Cache npm packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.npm
           key: ${{ runner.os }}-npm-${{ hashFiles('package.json', 'package-lock.json') }}
@@ -71,10 +71,11 @@ jobs:
           java-version: '17'
 
       - name: Restore optimized Gradle cache
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6.5.0
         with:
+          cache-provider: basic
           cache-read-only: false
-          cache-cleanup: true
+          cache-cleanup: on-success
 
       - name: Install dependencies
         run: npm install --prefer-offline --no-audit --no-fund --no-progress
@@ -311,7 +312,7 @@ jobs:
           echo "APK size: ${CURRENT_BYTES} bytes; measured reduction: ${SAVED_MB} MiB (${SAVED_PERCENT}%)."
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: LadyGo-${{ steps.app_version.outputs.version }}-Android-APK
           path: android/app/build/outputs/apk/release/LadyGo.*.apk
@@ -321,7 +322,7 @@ jobs:
       - name: Check whether this version is already published
         id: release_check
         if: github.ref == 'refs/heads/main'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const tag = 'v' + require('./app.json').expo.version;
@@ -335,7 +336,7 @@ jobs:
 
       - name: Publish public GitHub Release
         if: github.ref == 'refs/heads/main' && steps.release_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.1.1
         with:
           tag_name: v${{ steps.app_version.outputs.version }}
           name: LadyGo ${{ steps.app_version.outputs.version }}
