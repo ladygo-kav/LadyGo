@@ -663,7 +663,9 @@ async function reverseGeocodeAddress(point) {
       ? result.value : []);
     const detailPattern = /(?:ул\.?|улица|проспект|пр-т|пер\.?|переулок|шоссе|бульвар|набережная|проезд|площадь|дом|д\.?|корпус|корп\.?|строение|стр\.?)/i;
     const detailed = rows.find(result => {
-      const value = String(result?.formattedAddress || result?.name || '').trim();
+      // Inspect both the precise Yandex object name and its broader address.
+      const value = [result?.name, result?.title, result?.formattedAddress, result?.subtitle]
+        .map(part => String(part || '').trim()).filter(Boolean).join(', ');
       return detailPattern.test(value) || /(?:^|[,\s])\d+[а-яёa-z]?(?:\/\d+)?(?:$|[,\s])/iu.test(value);
     });
     if (detailed) {
@@ -4071,23 +4073,30 @@ export default function LadyGoApp() {
   };
 
   const chooseSuggestion = async item => {
-    const point = { latitude: item.latitude, longitude: item.longitude };
-    const primary = String(item?.label || '').trim();
+    const latitude = Number(item?.latitude);
+    const longitude = Number(item?.longitude);
+    if (!item || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      Alert.alert('Адрес недоступен', 'Яндекс не вернул корректные координаты. Выбери другой результат поиска.');
+      return;
+    }
+    const point = { latitude, longitude };
+    const primary = String(item?.label || item?.name || item?.title || '').trim();
     const secondary = item?.includeDetail === false ? '' : String(item?.detail || '').trim();
     const secondaryWithoutPrimary = secondary && primary
       ? (() => {
           const index = secondary.toLocaleLowerCase().indexOf(primary.toLocaleLowerCase());
           return index >= 0
-            ? (secondary.slice(0, index) + secondary.slice(index + primary.length)).replace(/^[,\s]+|[,\s]+$/g, '').trim()
+            ? (secondary.slice(0, index) + secondary.slice(index + primary.length)).replace(/^[,\\s]+|[,\\s]+$/g, '').trim()
             : secondary;
         })()
       : secondary;
     const addressLabel = [primary, secondaryWithoutPrimary].filter(Boolean).join(', ');
     if (searchField === 'pickup') { setPickup(point); setPickupText(addressLabel || primary); }
-    else if (searchField.startsWith('stop:')) {
-      const stopIndex = Number(searchField.slice(5));
+    else if (String(searchField || '').startsWith('stop:')) {
+      const stopIndex = Number(String(searchField).slice(5));
       if (Number.isInteger(stopIndex) && stopIndex >= 0 && stopIndex < 4) {
-        setDestinationStops(current => current.map((stop, index) => index === stopIndex ? { point, address: addressLabel || primary } : stop));
+        setDestinationStops(current => (Array.isArray(current) ? current : []).map((stop, index) => index === stopIndex ? { point, address: addressLabel || primary } : stop));
       }
     } else { setDestination(point); setDestinationText(addressLabel || primary); }
     setSuggestions([]); setSearchField(''); setQuery(''); Keyboard.dismiss();
@@ -4878,7 +4887,7 @@ export default function LadyGoApp() {
       <TouchableOpacity onPress={() => { setSearchField(''); setSuggestions([]); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
       <View style={st.searchInputShell}>
         <LineIcon name="search" size={19} color={P.muted}/>
-        <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={searchField === 'pickup' ? 'Откуда поедем?' : searchField.startsWith('stop:') ? 'Введите промежуточный адрес' : 'Куда поедем?'} style={st.searchInput}/>
+        <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={searchField === 'pickup' ? 'Откуда поедем?' : String(searchField || '').startsWith('stop:') ? 'Введите промежуточный адрес' : 'Куда поедем?'} style={st.searchInput}/>
         {!!query && <TouchableOpacity onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Очистить поиск"><Text style={st.clear}>×</Text></TouchableOpacity>}
       </View>
     </View>
@@ -4892,7 +4901,7 @@ export default function LadyGoApp() {
     {searching && <View accessibilityRole="status" style={{ marginTop: 16, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, marginHorizontal: 14 }}><ActivityIndicator color={P.green}/><Text style={{ color: P.muted, fontSize: 13, fontWeight: '700' }}>Ищем адрес через Яндекс…</Text></View>}}
     <ScrollView keyboardShouldPersistTaps="handled">
       {savedPlacesLoading && <ActivityIndicator color={P.green} style={{ marginTop: 12 }}/>}
-      {savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
+      {Array.isArray(savedPlaces) && savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
         <Text style={st.sectionTitle}>Избранные адреса</Text>
         {savedPlaces.map(place => <View key={place.id} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
           <TouchableOpacity onPress={() => chooseSavedPlace(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
@@ -4916,10 +4925,10 @@ export default function LadyGoApp() {
           </View>
         </View>)}
       </View>}
-      {suggestions.map(item => <TouchableOpacity key={item.id} style={st.suggestion} onPress={() => chooseSuggestion(item)}>
+      {(Array.isArray(suggestions) ? suggestions : []).map((item, index) => item ? <TouchableOpacity key={String(item.id || item.uri || item.label || item.title || 'address-' + index)} style={st.suggestion} onPress={() => chooseSuggestion(item)}>
         <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{item.label}</Text><Text style={st.suggestionSub}>{item.detail || 'Уточните город'}</Text></View>
-      </TouchableOpacity>)}
-      {!searching && query.length > 1 && suggestions.length === 0 && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
+      </TouchableOpacity> : null)}
+      {!searching && query.length > 1 && (!Array.isArray(suggestions) || suggestions.length === 0) && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
         <Text style={st.empty}>{addressSearchError || 'Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.'}</Text>
         {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
       </View>}
