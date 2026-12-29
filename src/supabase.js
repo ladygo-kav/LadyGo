@@ -123,24 +123,40 @@ const fetchWithTimeoutRequest = async (input, init = {}) => {
   const safeReadFunction = Boolean(allowedFunctionActions && allowedFunctionActions.has(functionAction));
   const safeReadRequest = ['GET', 'HEAD', 'OPTIONS'].includes(method) || safeReadRpc || safeReadFunction;
   const retryable = safeReadRequest || safePasswordLogin || safePhonePasswordLogin || safeSignUp;
-  const targets = getSupabaseRequestTargets(requestUrl, retryable);
+  // Any Auth POST may receive an HTML page from a failing gateway. Allow
+  // alternate official gateways for that case, but do not replay token refresh
+  // POSTs on ordinary network errors or transient HTTP failures.
+  const safeAuthHtmlFallback = method === 'POST' && /\/auth\/v1\//i.test(requestUrl);
+  const targets = getSupabaseRequestTargets(requestUrl, retryable || safeAuthHtmlFallback);
+  const retryBudgetMs = safePhonePasswordLogin ? 16000
+    : safePasswordLogin ? 16000
+      : safeSignUp ? 12000
+        : safeAuthHtmlFallback ? 12000
+          : safeReadRequest ? 7000 : SUPABASE_REQUEST_TIMEOUT_MS;
+  const retryStartedAt = Date.now();
+  let gatewayHtmlSeen = false;
   const externalSignal = init?.signal || (isRequest ? input.signal : null);
   const isStorageRequest = /\/storage\/v1\/object(?:\/|$)/.test(requestUrl);
   let lastError = null;
 
   for (let attempt = 0; attempt < targets.length; attempt += 1) {
     const targetUrl = targets[attempt];
-    const timeoutMs = isStorageRequest
+    const remainingBudgetMs = retryBudgetMs - (Date.now() - retryStartedAt);
+    if (remainingBudgetMs <= 0) break;
+    const configuredTimeoutMs = isStorageRequest
       ? SUPABASE_STORAGE_TIMEOUT_MS
       : safePhonePasswordLogin
-        ? Math.max(4000, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 1800)
+        ? Math.max(2500, SUPABASE_PHONE_LOGIN_TIMEOUT_MS - attempt * 1800)
         : safePasswordLogin
-          ? Math.max(5000, 14000 - attempt * 2000)
+          ? Math.max(3000, 14000 - attempt * 2000)
           : safeSignUp
-            ? Math.max(5000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 1500)
-            : safeReadRequest
-              ? Math.max(1100, SUPABASE_SAFE_READ_TIMEOUT_MS - attempt * 500)
-              : SUPABASE_REQUEST_TIMEOUT_MS;
+            ? Math.max(2500, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 1500)
+            : safeAuthHtmlFallback
+              ? 5000
+              : safeReadRequest
+                ? Math.max(1100, SUPABASE_SAFE_READ_TIMEOUT_MS - attempt * 500)
+                : SUPABASE_REQUEST_TIMEOUT_MS;
+    const timeoutMs = Math.max(1000, Math.min(configuredTimeoutMs, remainingBudgetMs));
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort();
     if (externalSignal?.aborted) controller.abort();
@@ -171,11 +187,12 @@ const fetchWithTimeoutRequest = async (input, init = {}) => {
       if (needsBodyInspection) {
         try {
           const preview = (await response.clone().text()).slice(0, 512);
-          htmlBodyResponse = /^\\s*<(?:!doctype\\s+html|html|head|body)\\b/i.test(preview);
+          htmlBodyResponse = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(preview);
         } catch (_) {}
       }
       const gatewayHtmlResponse = (isAuthExchange || isSafeRead)
         && (responseContentType.includes('text/html') || htmlBodyResponse);
+      if (gatewayHtmlResponse) gatewayHtmlSeen = true;
       // A JSON 401/403/404 can be a real application/auth/RLS response.
       // Never send an authenticated request to another backend just because
       // the active backend correctly denied access or reported a missing RPC.
@@ -217,6 +234,14 @@ const fetchWithTimeoutRequest = async (input, init = {}) => {
     }
   }
 
+  if (gatewayHtmlSeen) {
+    return new Response(JSON.stringify({
+      message: 'Все маршруты авторизации вернули HTML вместо JSON. Повторите вход через несколько секунд.'
+    }), {
+      status: 502,
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
+    });
+  }
   throw lastError || new Error('All LadyGo API routes are unavailable');
 };
 
