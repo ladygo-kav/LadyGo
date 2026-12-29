@@ -19,7 +19,7 @@ async function getRoadRoute(points:any[]) {
     throw routeApiError("Укажи от двух до пятидесяти корректных точек маршрута.",400,"YANDEX_ROUTE_POINTS");
 
   const waypoints=points.map((point:any)=>Number(point.latitude).toFixed(6)+","+Number(point.longitude).toFixed(6)).join("|");
-  const endpoints=[YANDEX_ROUTER_PROXY_URL,YANDEX_ROUTER_BACKUP_URL];
+  const endpoints=[YANDEX_ROUTER_BACKUP_URL,YANDEX_ROUTER_PROXY_URL];
   let payload:any=null,lastNetworkError:unknown=null;
   for(let index=0;index<endpoints.length;index++){
     const target=new URL(endpoints[index]);
@@ -33,12 +33,12 @@ async function getRoadRoute(points:any[]) {
     try{payload=body?JSON.parse(body):{};}catch{payload={error:"Yandex Router Worker вернул некорректный JSON."};}
     if(response.ok)break;
     const code=String(payload?.code||"");
-    if(code==="YANDEX_ROUTING_KEY_MISSING"||code==="YANDEX_ROUTING_KEY_REJECTED")
-      throw routeApiError("Yandex Router не принимает ключ. Проверь YANDEX_ROUTING_API_KEY в Cloudflare Worker.",503,code);
-    if(response.status===429||code==="YANDEX_ROUTE_RATE_LIMIT")
-      throw routeApiError("Лимит запросов Yandex Router исчерпан. Повтори расчёт через минуту.",429,code||"YANDEX_ROUTE_RATE_LIMIT");
-    if(index===endpoints.length-1)
-      throw routeApiError(String(payload?.error||"Официальный сервис маршрутизации Яндекс временно недоступен.").slice(0,220),response.status>=500?502:422,code||"YANDEX_ROUTING_UPSTREAM");
+    // A missing/rejected paid Yandex Router key must not block the free
+    // Valhalla fallback. Try every configured Worker before returning an error.
+    if(index===endpoints.length-1) {
+      const status=response.status===429||code==="YANDEX_ROUTE_RATE_LIMIT"?429:response.status>=500?502:422;
+      throw routeApiError(String(payload?.error||"Бесплатный сервис маршрутизации временно недоступен.").slice(0,220),status,code||"ROUTING_UPSTREAM");
+    }
   }
   if(!payload?.route?.legs){
     if(lastNetworkError)throw routeApiError("Не удалось связаться с Yandex Router через резервные маршруты.",502,"YANDEX_ROUTING_UNAVAILABLE");
