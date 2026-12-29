@@ -563,6 +563,7 @@ function formatStreetFirstAddress(result) {
 
 
 const ADDRESS_UNRESOLVED_LABEL = 'Адрес рядом не определён — уточните точку на карте';
+const yandexAddressContextCache = new Map();
 
 async function reverseGeocodeAddress(point) {
   const latitude = Number(point?.latitude), longitude = Number(point?.longitude);
@@ -655,22 +656,48 @@ async function findAddresses(query, contextPoint) {
   let contextAddress = '';
   let contextLocality = '';
   if (hasContextPoint && !explicitCity) {
-    try {
-      const nearby = await withLocationTimeout(
+    // The pickup point stays almost unchanged while a user types. Reuse its
+    // locality result instead of sending a second Yandex request on every
+    // keystroke (which previously added up to 2.5 sec to each search).
+    const contextKey = latitude.toFixed(3) + ':' + longitude.toFixed(3);
+    const cachedContext = yandexAddressContextCache.get(contextKey);
+    if (cachedContext && cachedContext.expiresAt > Date.now()) {
+      try {
+        const value = await cachedContext.promise;
+        contextAddress = value.contextAddress;
+        contextLocality = value.contextLocality;
+      } catch (_) {
+        yandexAddressContextCache.delete(contextKey);
+      }
+    } else {
+      const promise = withLocationTimeout(
         yandexSearchPoint({ latitude, longitude }, { kind: 'locality', resultPageSize: 2 }),
         'Yandex locality lookup timed out',
         2500
-      );
-      const locality = (Array.isArray(nearby) ? nearby : []).find(item => item?.name || item?.formattedAddress);
-      contextAddress = String(locality?.formattedAddress || '').trim();
-      contextLocality = String(locality?.name || '').trim();
-      if (!contextLocality && contextAddress) {
-        contextLocality = contextAddress.split(',').map(part => part.trim()).find(part =>
-          /город|г\.|пос[её]лок|село|станиц|курорт/i.test(part)
-        ) || contextAddress.split(',')[0]?.trim() || '';
+      ).then(nearby => {
+        const locality = (Array.isArray(nearby) ? nearby : []).find(item => item?.name || item?.formattedAddress);
+        const address = String(locality?.formattedAddress || '').trim();
+        let name = String(locality?.name || '').trim();
+        if (!name && address) {
+          name = address.split(',').map(part => part.trim()).find(part =>
+            /город|г\.|пос[её]лок|село|станиц|курорт/i.test(part)
+          ) || address.split(',')[0]?.trim() || '';
+        }
+        return { contextAddress: address, contextLocality: name };
+      });
+      yandexAddressContextCache.set(contextKey, { promise, expiresAt: Date.now() + 10 * 60 * 1000 });
+      try {
+        const value = await promise;
+        contextAddress = value.contextAddress;
+        contextLocality = value.contextLocality;
+      } catch (error) {
+        yandexAddressContextCache.delete(contextKey);
+        console.warn('LadyGo locality context lookup failed:', error?.message || error);
       }
-    } catch (error) {
-      console.warn('LadyGo locality context lookup failed:', error?.message || error);
+    }
+    if (yandexAddressContextCache.size > 80) {
+      const firstKey = yandexAddressContextCache.keys().next().value;
+      if (firstKey) yandexAddressContextCache.delete(firstKey);
     }
   }
 
