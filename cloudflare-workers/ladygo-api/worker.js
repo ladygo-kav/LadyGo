@@ -184,7 +184,7 @@ function allowYandexRouteRequest(request) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const now = Date.now();
   const windowMs = 60_000;
-  const maxRequests = 24;
+  const maxRequests = 120;
   const current = yandexRouteRequests.get(ip);
   if (!current || now - current.startedAt >= windowMs) {
     yandexRouteRequests.set(ip, { startedAt: now, count: 1 });
