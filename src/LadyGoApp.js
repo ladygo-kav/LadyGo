@@ -1421,6 +1421,17 @@ export default function LadyGoApp() {
       playLadyGoWebChime(status === 'declined' ? 'cancelled' : status);
     }
   }, [activeOrder?.id, activeOrder?.status]);
+  const previousDriverSoundStatusRef = useRef(null);
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const status = activeDriverOrder?.status || null;
+    const previous = previousDriverSoundStatusRef.current;
+    previousDriverSoundStatusRef.current = status;
+    if (!previous || !status || previous === status) return;
+    if (['accepted','arrived','in_progress','completed','cancelled','declined'].includes(status)) {
+      playLadyGoWebChime(status === 'declined' ? 'cancelled' : status);
+    }
+  }, [activeDriverOrder?.id, activeDriverOrder?.status]);
   const previousOfferSoundRef = useRef(null);
   useEffect(() => {
     if (Platform.OS !== 'web' || !incomingOffer?.offer_id) return;
@@ -2092,7 +2103,7 @@ export default function LadyGoApp() {
       }
     };
     void refreshActiveOrder();
-    const timer = setInterval(refreshActiveOrder, 1200);
+    const timer = setInterval(refreshActiveOrder, 2000);
     return () => { alive = false; clearInterval(timer); };
   }, [session?.user?.id, profile?.role, loadOrders]);
 
@@ -2366,7 +2377,7 @@ export default function LadyGoApp() {
     // Poll active trip state while order-table Realtime visibility is intentionally restricted.
     const refresh = setInterval(() => {
       if (AppState.currentState === 'active') void loadDriverOrders();
-    }, 3000);
+    }, 5000);
     return () => { clearInterval(refresh); supabase.removeChannel(channel); };
   }, [profile?.role, session?.user?.id, loadDriverOrders]);
 
