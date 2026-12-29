@@ -1,4 +1,4 @@
-const CACHE='ladygo-app-shell-v22';
+const CACHE='ladygo-app-shell-v24';
 const SHELL=['/','/index.html','/manifest.webmanifest','/favicon.svg','/icon.png','/download.html','/privacy.html'];
 
 async function fetchWithDeadline(request, timeoutMs) {
