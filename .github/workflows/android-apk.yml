@@ -297,7 +297,7 @@ jobs:
         run: |
           set -euo pipefail
           APK="android/app/build/outputs/apk/release/LadyGo.${{ steps.app_version.outputs.version }}.apk"
-          BASELINE_BYTES=229816053
+          BASELINE_BYTES=89240656
           CURRENT_BYTES="$(stat -c%s "$APK")"
           SAVED_BYTES=$((BASELINE_BYTES-CURRENT_BYTES))
           SAVED_MB="$(awk -v n="$SAVED_BYTES" 'BEGIN { printf "%.1f", n/1048576 }')"
@@ -305,7 +305,7 @@ jobs:
           CURRENT_MB="$(awk -v n="$CURRENT_BYTES" 'BEGIN { printf "%.1f", n/1048576 }')"
           {
             echo "### LadyGo APK size"
-            echo "- 1.6.8 baseline: 229816053 bytes (219.2 MiB)"
+            echo "- Previous stable 1.17.72: 89240656 bytes (85.1 MiB)"
             echo "- LadyGo ${{ steps.app_version.outputs.version }}: ${CURRENT_BYTES} bytes (${CURRENT_MB} MiB)"
             echo "- Measured change: ${SAVED_MB} MiB (${SAVED_PERCENT}%)"
           } >> "$GITHUB_STEP_SUMMARY"
