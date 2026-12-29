@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
+const androidEmulatorSmoke = readFileSync(new URL('../scripts/ladygo-android-emulator-smoke.sh', import.meta.url), 'utf8');
+const driverApprovalMigration = readFileSync(new URL('../supabase/migrations/20261229210000_ladygo_approve_driver_without_replacing_account_phone.sql', import.meta.url), 'utf8');
+const preorderFreezeMigration = readFileSync(new URL('../supabase/migrations/20261229220000_ladygo_enforce_driver_verification_and_freeze_for_preorders.sql', import.meta.url), 'utf8');
 const app = readFileSync(new URL('../src/LadyGoApp.js', import.meta.url), 'utf8');
 const nativeMapAdapter = readFileSync(new URL('../src/YandexMapkit.native.js', import.meta.url), 'utf8');
 const webMapAdapter = readFileSync(new URL('../src/YandexMapkit.web.js', import.meta.url), 'utf8');
@@ -32,6 +35,9 @@ const workerSource = readFileSync(new URL('../cloudflare-workers/ladygo-api/work
 const envFile = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
 const workflow = readFileSync(new URL('../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
 const dynamicConfig = require('../app.config.js')({ config: config.expo });
+assert.ok(androidEmulatorSmoke.includes('adb install -r') && androidEmulatorSmoke.includes('uiautomator dump') && androidEmulatorSmoke.includes('screencap -p') && androidEmulatorSmoke.includes('FATAL EXCEPTION'), 'Android release emulator smoke test installs, launches, inspects the UI and captures fatal logs');
+assert.ok(driverApprovalMigration.includes("set role = 'driver'") && !/set role = 'driver',\\s*phone = new\\.phone/i.test(driverApprovalMigration) && driverApprovalMigration.includes('v_driver_phone := v_account_phone'), 'Driver application approval preserves the existing login phone and does not create a second account');
+assert.ok(preorderFreezeMigration.includes('public.ladygo_driver_is_frozen(auth.uid())') && preorderFreezeMigration.includes('Only verified drivers can browse preorders') && preorderFreezeMigration.includes('Только проверенный водитель может начать предзаказ'), 'All preorder browse, reserve and start operations enforce verified and unfrozen driver state');
 assert.ok(dynamicConfig.plugins.some(plugin => Array.isArray(plugin) && plugin[0] === 'expo-yandex-mapkit' && plugin[1]?.flavor === 'full'), 'Native Yandex MapKit full flavor is configured through the Expo plugin');
 assert.ok(!dynamicConfig.plugins.includes('@maplibre/maplibre-react-native'), 'MapLibre config plugin is removed from the production app');
 
