@@ -288,8 +288,8 @@ Deno.serve(async req=>{
   if(webFastPath){
     const validPoint=(point:any)=>point&&Number.isFinite(Number(point.latitude))&&Number.isFinite(Number(point.longitude))&&Math.abs(Number(point.latitude))<=90&&Math.abs(Number(point.longitude))<=180;
     if(points.length<2||!points.every(validPoint))return json({error:"Сначала построй маршрут на карте."},400);
-    webRoutePromise=getRoadRoute(points);
-    webCitiesPromise=db.from("service_cities").select("city_id,latitude,longitude,radius_km").eq("is_active",true);
+    webRoutePromise=getRoadRoute(points).then(route=>({route}),error=>({error}));
+    webCitiesPromise=Promise.resolve(db.from("service_cities").select("city_id,latitude,longitude,radius_km").eq("is_active",true));
     const freshSince=new Date(Date.now()-90000).toISOString();
     webAvailabilityPromise=Promise.all([
       db.from("driver_presence").select("driver_id").eq("is_online",true).gte("updated_at",freshSince),
@@ -340,7 +340,14 @@ Deno.serve(async req=>{
   if(!t)return json({error:"Тариф пока не настроен для этого региона."},404);
   const isNationalDefault=pricingCity==="russia_default";
   if(points.length<2||!points.every((p:any)=>Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude))))return json({error:"Сначала построй маршрут на карте."},400);
-  const route=webFastPath?await webRoutePromise!:await getRoadRoute(points);
+  let route:any;
+  if(webFastPath){
+    const routeResult=await webRoutePromise!;
+    if(routeResult.error)throw routeResult.error;
+    route=routeResult.route;
+  }else{
+    route=await getRoadRoute(points);
+  }
   const routeKm=route.distance/1000,routeMin=route.duration/60,start=points[0],end=points[points.length-1];
   // Avoid city-specific coordinate polygons. Until a proper city-boundary dataset
   // is configured, apply the intercity rate band to long routes (>35 km).
