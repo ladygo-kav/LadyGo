@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Animated, AppState, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Platform, SafeAreaView, ScrollView, PanResponder, Vibration,
+  ActivityIndicator, Animated, AppState, BackHandler, Dimensions, Keyboard, KeyboardAvoidingView, Linking, Modal, Platform, SafeAreaView, ScrollView, PanResponder, Vibration,
   StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, Image, RefreshControl
 } from 'react-native';
 import { Alert, Location, ImagePicker, ImageManipulator, Notifications, Device, TaskManager, useAudioPlayer } from './platform';
@@ -1906,8 +1906,9 @@ export default function LadyGoApp() {
         .order('created_at', { ascending: true })
         .limit(30);
       if (error) throw error;
-      setSavedPlaces(data || []);
-      setSavedPlaceDrafts(Object.fromEntries((data || []).map(place => [place.id, place.label])));
+      const validPlaces = (Array.isArray(data) ? data : []).filter(place => place && place.id);
+      setSavedPlaces(validPlaces);
+      setSavedPlaceDrafts(Object.fromEntries(validPlaces.map(place => [place.id, String(place.label || '')])));
     } catch (error) {
       console.warn('LadyGo saved places load failed:', error.message);
     } finally {
@@ -4882,9 +4883,23 @@ export default function LadyGoApp() {
     </KeyboardAvoidingView>
   </SafeAreaView>;
 
-  const searchOverlay = searchField ? <SafeAreaView style={[st.searchScreen, StyleSheet.absoluteFillObject, { zIndex: 1000, elevation: 1000 }]}>
+  const closeAddressSearch = () => {
+    setSearchField('');
+    setSuggestions([]);
+    setQuery('');
+    setAddressSearchError('');
+    Keyboard.dismiss();
+  };
+  const searchOverlay = searchField ? <Modal
+    visible={Boolean(searchField)}
+    animationType="slide"
+    presentationStyle="fullScreen"
+    statusBarTranslucent={false}
+    onRequestClose={closeAddressSearch}
+  >
+    <SafeAreaView style={st.searchScreen}>
     <View style={st.searchTop}>
-      <TouchableOpacity onPress={() => { setSearchField(''); setSuggestions([]); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
+      <TouchableOpacity onPress={closeAddressSearch} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
       <View style={st.searchInputShell}>
         <LineIcon name="search" size={19} color={P.muted}/>
         <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={searchField === 'pickup' ? 'Откуда поедем?' : String(searchField || '').startsWith('stop:') ? 'Введите промежуточный адрес' : 'Куда поедем?'} style={st.searchInput}/>
@@ -4903,7 +4918,7 @@ export default function LadyGoApp() {
       {savedPlacesLoading && <ActivityIndicator color={P.green} style={{ marginTop: 12 }}/>}
       {Array.isArray(savedPlaces) && savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
         <Text style={st.sectionTitle}>Избранные адреса</Text>
-        {savedPlaces.map(place => <View key={place.id} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
+        {savedPlaces.filter(place => place && place.id).map(place => <View key={String(place.id)} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
           <TouchableOpacity onPress={() => chooseSavedPlace(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
             <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{String(place.label || 'Сохранённый адрес')}</Text>
             <Text style={{ color: P.muted, fontSize: 11, marginTop: 3 }}>{String(place.address || '')}</Text>
@@ -4933,7 +4948,8 @@ export default function LadyGoApp() {
         {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
       </View>}
     </ScrollView>
-  </SafeAreaView> : null;
+    </SafeAreaView>
+  </Modal> : null;
 
   return <SafeAreaView style={st.screen}>
     {profile?.role === 'driver' && driverOnline && incomingOffer?.offer_id && incomingOffer?.offer_expires_at
