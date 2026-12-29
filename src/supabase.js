@@ -21,7 +21,7 @@ const SUPABASE_BACKUP_BASE_URLS = [
 ];
 const SUPABASE_API_BASE_URLS = [...new Set([SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
 const SUPABASE_REQUEST_TIMEOUT_MS = 18000;
-const SUPABASE_SAFE_READ_TIMEOUT_MS = 6500;
+const SUPABASE_SAFE_READ_TIMEOUT_MS = 2800;
 const SUPABASE_STORAGE_TIMEOUT_MS = 45000;
 const SUPABASE_PHONE_LOGIN_TIMEOUT_MS = 18000;
 const SUPABASE_SIGNUP_TIMEOUT_MS = 10000;
@@ -41,6 +41,10 @@ const SAFE_READ_FUNCTION_ACTIONS = new Map([
   ['pricing-service', new Set(['quote', 'route'])]
 ]);
 
+const SUPABASE_FAILED_ROUTE_COOLDOWN_MS = 60000;
+const failedSupabaseApiRoutes = new Map();
+let preferredSupabaseApiBaseUrl = SUPABASE_URL;
+
 function getSupabaseRequestTargets(requestUrl, retryable) {
   if (!retryable) return [requestUrl];
   const configuredBase = SUPABASE_URL.replace(/\/+$/, '');
@@ -49,10 +53,36 @@ function getSupabaseRequestTargets(requestUrl, retryable) {
   if (!/^\/(?:auth|rest|storage|functions|realtime)\/v1(?:\/|$)/.test(suffix)) {
     return [requestUrl];
   }
-  return SUPABASE_API_BASE_URLS.map(base => base + suffix);
+  const bases = [...new Set([preferredSupabaseApiBaseUrl, SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
+  const now = Date.now();
+  const availableBases = bases.filter(base => (failedSupabaseApiRoutes.get(base) || 0) <= now);
+  const selectedBases = availableBases.length ? availableBases : [preferredSupabaseApiBaseUrl || SUPABASE_URL];
+  return selectedBases.map(base => base.replace(/\/+$/, '') + suffix);
 }
 
-const fetchWithTimeout = async (input, init = {}) => {
+function getSupabaseBaseForTarget(requestUrl, targetUrl) {
+  const configuredBase = SUPABASE_URL.replace(/\/+$/, '');
+  if (!requestUrl.startsWith(configuredBase)) return null;
+  const suffix = requestUrl.slice(configuredBase.length);
+  if (!targetUrl.endsWith(suffix)) return null;
+  return targetUrl.slice(0, targetUrl.length - suffix.length).replace(/\/+$/, '');
+}
+
+function markSupabaseRouteFailed(requestUrl, targetUrl) {
+  const base = getSupabaseBaseForTarget(requestUrl, targetUrl);
+  if (!base) return;
+  failedSupabaseApiRoutes.set(base, Date.now() + SUPABASE_FAILED_ROUTE_COOLDOWN_MS);
+  if (preferredSupabaseApiBaseUrl === base) preferredSupabaseApiBaseUrl = SUPABASE_URL;
+}
+
+function rememberSupabaseRoute(requestUrl, targetUrl) {
+  const base = getSupabaseBaseForTarget(requestUrl, targetUrl);
+  if (!base) return;
+  failedSupabaseApiRoutes.delete(base);
+  preferredSupabaseApiBaseUrl = base;
+}
+
+const fetchWithTimeoutRequest = async (input, init = {}) => {
   const isRequest = typeof Request !== 'undefined' && input instanceof Request;
   const method = String(init?.method || (isRequest ? input.method : input?.method) || 'GET').toUpperCase();
   const requestUrl = String(isRequest ? input.url : input?.url || input || '');
@@ -109,7 +139,7 @@ const fetchWithTimeout = async (input, init = {}) => {
           : safeSignUp
             ? Math.max(5000, SUPABASE_SIGNUP_TIMEOUT_MS - attempt * 1500)
             : safeReadRequest
-              ? Math.max(3000, SUPABASE_SAFE_READ_TIMEOUT_MS - attempt * 1000)
+              ? Math.max(1100, SUPABASE_SAFE_READ_TIMEOUT_MS - attempt * 500)
               : SUPABASE_REQUEST_TIMEOUT_MS;
     const controller = new AbortController();
     const abortFromCaller = () => controller.abort();
@@ -155,6 +185,7 @@ const fetchWithTimeout = async (input, init = {}) => {
         && !(safeSignUp && response.status === 500);
       const shouldFailOver = gatewayHtmlResponse
         || (retryable && retryableTransientResponse);
+      if (shouldFailOver) markSupabaseRouteFailed(requestUrl, targetUrl);
       if (shouldFailOver && attempt < targets.length - 1) {
         try { await response.body?.cancel?.(); } catch (_) {}
         await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
@@ -169,8 +200,10 @@ const fetchWithTimeout = async (input, init = {}) => {
           headers: { 'Content-Type': 'application/json; charset=utf-8' }
         });
       }
+      if (response.status < 500 && !gatewayHtmlResponse) rememberSupabaseRoute(requestUrl, targetUrl);
       return response;
     } catch (error) {
+      markSupabaseRouteFailed(requestUrl, targetUrl);
       lastError = error;
       if (externalSignal?.aborted || !retryable || attempt >= targets.length - 1) throw error;
       try {
@@ -185,6 +218,43 @@ const fetchWithTimeout = async (input, init = {}) => {
   }
 
   throw lastError || new Error('All LadyGo API routes are unavailable');
+};
+
+
+let activeLadyGoWebApiRequests = 0;
+let ladyGoWebApiShowTimer = null;
+let ladyGoWebApiHideTimer = null;
+
+function beginLadyGoWebApiActivity() {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return () => {};
+  activeLadyGoWebApiRequests += 1;
+  clearTimeout(ladyGoWebApiHideTimer);
+  if (activeLadyGoWebApiRequests === 1) {
+    ladyGoWebApiShowTimer = setTimeout(() => {
+      if (activeLadyGoWebApiRequests > 0) document.documentElement?.setAttribute('data-ladygo-network-pending', 'true');
+    }, 140);
+  }
+  let finished = false;
+  return () => {
+    if (finished) return;
+    finished = true;
+    activeLadyGoWebApiRequests = Math.max(0, activeLadyGoWebApiRequests - 1);
+    if (activeLadyGoWebApiRequests === 0) {
+      clearTimeout(ladyGoWebApiShowTimer);
+      ladyGoWebApiHideTimer = setTimeout(() => {
+        if (activeLadyGoWebApiRequests === 0) document.documentElement?.removeAttribute('data-ladygo-network-pending');
+      }, 180);
+    }
+  };
+}
+
+const fetchWithTimeout = async (input, init = {}) => {
+  const finishActivity = beginLadyGoWebApiActivity();
+  try {
+    return await fetchWithTimeoutRequest(input, init);
+  } finally {
+    finishActivity();
+  }
 };
 
 export const isConfigured =
