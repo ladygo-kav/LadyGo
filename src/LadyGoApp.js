@@ -263,7 +263,7 @@ function unlockLadyGoWebAudio() {
 }
 function playLadyGoWebChime(kind = 'status') {
   const context = ladyGoWebAudioContext;
-  if (Platform.OS !== 'web' || !context || context.state !== 'running') return;
+  if (Platform.OS !== 'web' || !context || context.state !== 'running' || window.__ladygoSoundEnabled === false) return;
   const patterns = {
     accepted: [659.25, 830.61],
     arrived: [783.99, 987.77, 1174.66],
