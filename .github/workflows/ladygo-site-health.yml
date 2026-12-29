@@ -316,7 +316,7 @@ jobs:
 
       - name: Close the alert after all checks recover
         if: success() && steps.check.outputs.failed == '0'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const title = "LadyGo website DNS/HTTPS health alert";
