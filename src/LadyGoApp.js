@@ -515,6 +515,41 @@ async function unwrapFunctionError(error) {
   return error;
 }
 
+function translateAuthError(error) {
+  const raw = String(error?.message || error || '').trim();
+  const normalized = raw.toLowerCase();
+  const status = Number(error?.context?.status || error?.status || 0);
+
+  if (/invalid login credentials|invalid email or password|invalid_grant|неверный пароль|номер телефона или пароль указаны неверно/i.test(raw)) {
+    return 'Номер телефона, email или пароль указаны неверно. Проверь данные и попробуй снова.';
+  }
+  if (status === 401) return 'Номер телефона, email или пароль указаны неверно. Проверь данные и попробуй снова.';
+  if (status === 429 || /too many requests|rate limit|слишком много попыток/i.test(normalized)) {
+    return 'Слишком много попыток входа. Подожди немного и попробуй снова.';
+  }
+  if (status === 403 || /forbidden|gateway.*denied|шлюз отклонил/i.test(normalized)) {
+    return 'Сервер авторизации отклонил запрос. Проверь подключение и повтори вход.';
+  }
+  if (status >= 500 || /internal server error|edge function returned a non-2xx|gateway timeout|bad gateway|http (?:500|502|503|504)/i.test(normalized)) {
+    return 'Сервер авторизации временно недоступен. Расчёт стоимости поездки не влияет на вход. Попробуй войти ещё раз.';
+  }
+  if (error?.name === 'FunctionsFetchError' || error?.name === 'FunctionsRelayError'
+    || /network request failed|fetch failed|timed? out|aborterror|не удалось связаться/i.test(normalized)) {
+    return 'Не удалось связаться с сервером авторизации. Проверь интернет и повтори вход.';
+  }
+
+  // Auth must never surface the pricing-service banner. A failed quote is a
+  // separate passenger-screen concern and cannot explain a password failure.
+  if (/pricing-service|сервис расчёта стоимости|osrm|маршрут не найден/i.test(normalized)) {
+    return 'Вход не зависит от расчёта стоимости. Сервер авторизации не подтвердил вход; повтори попытку. Ошибка расчёта обрабатывается отдельно.';
+  }
+  const translated = translateError(error);
+  if (/сервис расчёта стоимости временно недоступен/i.test(translated)) {
+    return 'Сервер авторизации временно недоступен. Попробуй войти ещё раз.';
+  }
+  return translated || 'Не удалось выполнить вход. Проверь данные и подключение.';
+}
+
 async function unwrapAuthFunctionError(error) {
   const response = error?.context;
   const status = Number(response?.status) || 0;
@@ -3803,7 +3838,19 @@ export default function LadyGoApp() {
         setLoginWithEmail(true);
         Alert.alert('Email уже используется', 'Этот адрес уже связан с аккаунтом. Переключил форму на вход по email. Введи пароль от существующего аккаунта.');
       } else {
-        Alert.alert(register ? 'Не удалось создать аккаунт' : 'Не удалось войти', translateError(e));
+        if (register) {
+          Alert.alert('Не удалось создать аккаунт', translateError(e));
+        } else {
+          const authFailure = await unwrapAuthFunctionError(e);
+          console.warn('LadyGo sign-in failed:', {
+            method: useEmailLogin ? 'email' : 'phone',
+            status: Number(e?.context?.status || e?.status || 0),
+            code: String(e?.code || ''),
+            name: String(e?.name || ''),
+            message: String(authFailure?.message || authFailure || '').slice(0, 180)
+          });
+          Alert.alert('Не удалось войти', translateAuthError(authFailure));
+        }
       }
     } finally {
       setBusy(false);
