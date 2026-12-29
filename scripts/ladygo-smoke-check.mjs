@@ -174,6 +174,7 @@ const androidBuildProperties = config.expo.plugins.find(plugin => Array.isArray(
 assert.deepEqual(androidBuildProperties?.buildArchs, ['arm64-v8a'], 'Release APK contains only the supported 64-bit ARM architecture');
 assert.equal(androidBuildProperties?.enableMinifyInReleaseBuilds, true, 'Release enables R8 bytecode shrinking without removing referenced features');
 assert.equal(androidBuildProperties?.enableShrinkResourcesInReleaseBuilds, true, 'Release removes unreferenced Android resources');
+assert.equal(androidBuildProperties?.useLegacyPackaging, true, 'Release compresses native libraries in the APK without removing their functionality');
 assert.ok(app.includes("Auth bootstrap exceeded 4 seconds") && app.includes('Keep the auth callback synchronous') && app.includes('}, 4500);') && app.includes('for (let attempt = 0; attempt < 2; attempt += 1)'), 'Auth bootstrap tolerates slow network startup and keeps database work outside the auth callback lock');
 assert.ok(packageJson.dependencies['expo-yandex-mapkit'] && !packageJson.dependencies['@maplibre/maplibre-react-native'], 'Yandex MapKit native dependency replaces MapLibre');
 assert.ok(!packageJson.dependencies['react-native-maps'], 'Unused alternate native map package is removed');
