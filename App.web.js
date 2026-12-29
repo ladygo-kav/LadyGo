@@ -92,7 +92,27 @@ function LadyGoWebSounds() {
   document.addEventListener('click', handleClick, true);
   document.addEventListener('change', handleChange, true);
   document.addEventListener('keydown', unlock, true);
+  let lastNoticeText = '';
+  let lastNoticeAt = 0;
+  const noticeObserver = typeof MutationObserver !== 'undefined' ? new MutationObserver(records => {
+   if (!enabledRef.current || !unlocked) return;
+   for (const record of records) {
+    const node = record.target instanceof Element ? record.target : record.target?.parentElement;
+    const liveRegion = node?.closest('[role="alert"],[role="status"],[aria-live]');
+    const message = (liveRegion?.innerText || liveRegion?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!message || message === lastNoticeText || message.length > 240) continue;
+    if (!/заказ|водител|прибыл|ожида|поездк|ошиб|подтверж|отклон|отмен|готов|доставк/i.test(message)) continue;
+    const now = Date.now();
+    if (now - lastNoticeAt < 1800) continue;
+    lastNoticeText = message;
+    lastNoticeAt = now;
+    playLadyGoTone(/ошиб|отклон|отмен/i.test(message) ? 'warning' : 'notification');
+    break;
+   }
+  }) : null;
+  if (noticeObserver && document.body) noticeObserver.observe(document.body, {subtree:true,childList:true,characterData:true});
   return () => {
+   noticeObserver?.disconnect();
    document.removeEventListener('click', handleClick, true);
    document.removeEventListener('change', handleChange, true);
    document.removeEventListener('keydown', unlock, true);
