@@ -200,6 +200,81 @@ function allowYandexRouteRequest(request) {
   return true;
 }
 
+async function requestFreeValhallaRoute(normalized, corsHeaders) {
+  const endpoint = "https://valhalla1.openstreetmap.de/route";
+  const locations = normalized.map(pair => {
+    const [lat, lon] = pair.split(",").map(Number);
+    return { lat, lon, type: "break" };
+  });
+
+  const upstream = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "accept": "application/json",
+      // FOSSGIS asks public applications to identify themselves on the demo server.
+      "X-Client-Id": "LadyGo (https://ladygo-kav.ru)"
+    },
+    body: JSON.stringify({
+      locations,
+      costing: "auto",
+      units: "kilometers",
+      format: "osrm",
+      shape_format: "geojson",
+      directions_type: "maneuvers",
+      alternates: 0
+    }),
+    signal: AbortSignal.timeout(18000)
+  });
+
+  const body = await upstream.text();
+  let payload;
+  try { payload = body ? JSON.parse(body) : {}; }
+  catch (_) { payload = {}; }
+
+  if (!upstream.ok) {
+    throw new Error("Бесплатный сервис маршрутизации временно недоступен (" + upstream.status + ").");
+  }
+
+  const route = Array.isArray(payload?.routes) ? payload.routes[0] : null;
+  if (!route || !Array.isArray(route.legs) || route.legs.length !== normalized.length - 1) {
+    throw new Error("Бесплатный сервис не вернул полный автомобильный маршрут.");
+  }
+
+  const legs = route.legs.map(leg => {
+    const steps = (Array.isArray(leg?.steps) ? leg.steps : []).map(step => {
+      const geometry = step?.geometry;
+      const rawCoordinates = Array.isArray(geometry?.coordinates)
+        ? geometry.coordinates
+        : Array.isArray(geometry) ? geometry : [];
+      const points = rawCoordinates
+        .filter(pair => Array.isArray(pair) && pair.length >= 2)
+        .map(pair => [Number(pair[1]), Number(pair[0])])
+        .filter(pair => Number.isFinite(pair[0]) && Number.isFinite(pair[1])
+          && Math.abs(pair[0]) <= 90 && Math.abs(pair[1]) <= 180);
+      return {
+        mode: "driving",
+        length: Number(step?.distance),
+        duration: Number(step?.duration),
+        polyline: { points }
+      };
+    }).filter(step => Number.isFinite(step.length) && step.length >= 0
+      && Number.isFinite(step.duration) && step.duration >= 0
+      && step.polyline.points.length >= 2);
+    return { status: "OK", steps };
+  });
+
+  if (legs.some(leg => !leg.steps.length)) {
+    throw new Error("Бесплатный сервис вернул неполную геометрию маршрута.");
+  }
+
+  return {
+    route: { legs, flags: {} },
+    route_provider: "Valhalla / OpenStreetMap",
+    route_attribution: "Маршрутизация Valhalla · дорожные данные © OpenStreetMap contributors"
+  };
+}
+
 async function proxyYandexRoute(request, incoming, env, corsHeaders) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
   if (request.method !== "GET") return json({ error: "Method not allowed", code: "YANDEX_ROUTE_METHOD" }, 405, corsHeaders);
@@ -228,51 +303,52 @@ async function proxyYandexRoute(request, incoming, env, corsHeaders) {
     return json({ error: "Для расчёта LadyGo поддерживается только автомобильный маршрут.", code: "YANDEX_ROUTE_MODE" }, 400, corsHeaders);
   }
 
-  // The Router API key is preferred. The Geocoder key is attempted only as
-  // a compatibility check for existing Yandex projects that use one key for
-  // several enabled APIs; no key is ever returned to the caller.
-  const apiKey = env.YANDEX_ROUTING_API_KEY || env.YANDEX_GEOCODER_API_KEY;
-  if (!apiKey) {
-    return json({ error: "На сервере не настроен ключ Yandex Router API.", code: "YANDEX_ROUTING_KEY_MISSING" }, 503, corsHeaders);
+  // Use Yandex Router only when a dedicated Router API key is configured.
+  // A Geocoder key is not a Router key and must never be treated as one.
+  const apiKey = env.YANDEX_ROUTING_API_KEY;
+  if (apiKey) {
+    const target = new URL(YANDEX_ROUTER_URL);
+    target.searchParams.set("apikey", apiKey);
+    target.searchParams.set("waypoints", normalized.join("|"));
+    target.searchParams.set("mode", "driving");
+    const traffic = source.get("traffic");
+    if (traffic === "disabled" || traffic === "enabled") target.searchParams.set("traffic", traffic);
+    if (source.get("avoid_tolls") === "true") target.searchParams.set("avoid_tolls", "true");
+
+    try {
+      const upstream = await fetch(target.toString(), {
+        method: "GET",
+        headers: {
+          "accept": "application/json",
+          "referer": "https://ladygo-kav.ru/",
+          "origin": "https://ladygo-kav.ru"
+        },
+        signal: AbortSignal.timeout(12000)
+      });
+      const body = await upstream.text();
+      let payload;
+      try { payload = body ? JSON.parse(body) : {}; }
+      catch (_) { payload = {}; }
+      if (upstream.ok) {
+        payload.route_provider = "Yandex Router API";
+        return json(payload, 200, corsHeaders);
+      }
+      console.warn("LadyGo Yandex Router rejected route; trying free Valhalla fallback", upstream.status);
+    } catch (error) {
+      console.warn("LadyGo Yandex Router unavailable; trying free Valhalla fallback");
+    }
   }
 
-  const target = new URL(YANDEX_ROUTER_URL);
-  target.searchParams.set("apikey", apiKey);
-  target.searchParams.set("waypoints", normalized.join("|"));
-  target.searchParams.set("mode", "driving");
-  const traffic = source.get("traffic");
-  if (traffic === "disabled" || traffic === "enabled") target.searchParams.set("traffic", traffic);
-  if (source.get("avoid_tolls") === "true") target.searchParams.set("avoid_tolls", "true");
-
   try {
-    const upstream = await fetch(target.toString(), {
-      method: "GET",
-      headers: {
-        "accept": "application/json",
-        "referer": "https://ladygo-kav.ru/",
-        "origin": "https://ladygo-kav.ru"
-      },
-      signal: AbortSignal.timeout(12_000)
-    });
-    const body = await upstream.text();
-    let payload;
-    try { payload = body ? JSON.parse(body) : {}; }
-    catch (_) { payload = { error: "Yandex Router returned a non-JSON response" }; }
-    if (!upstream.ok) {
-      // Return a sanitized error body. Never include request URLs or API keys.
-      const errors = Array.isArray(payload?.errors) ? payload.errors.map(value => String(value).slice(0, 180)) : [];
-      return json({
-        error: errors[0] || "Yandex Router temporarily rejected the route request.",
-        code: upstream.status === 401 || upstream.status === 403 ? "YANDEX_ROUTING_KEY_REJECTED" : "YANDEX_ROUTING_UPSTREAM",
-        upstream_status: upstream.status
-      }, upstream.status === 401 || upstream.status === 403 ? 503 : upstream.status, corsHeaders);
-    }
-    return json(payload, 200, corsHeaders);
+    const fallback = await requestFreeValhallaRoute(normalized, corsHeaders);
+    return json(fallback, 200, corsHeaders);
   } catch (error) {
+    console.error("LadyGo free routing fallback failed:", error?.message || error);
     return json({
-      error: "Официальный сервис маршрутизации Яндекс временно недоступен.",
-      code: "YANDEX_ROUTING_UNAVAILABLE"
-    }, 502, corsHeaders);
+      error: "Бесплатный сервис построения маршрута временно недоступен. Повтори расчёт позже.",
+      code: "FREE_ROUTING_UNAVAILABLE",
+      route_provider: "Valhalla / OpenStreetMap"
+    }, 503, corsHeaders);
   }
 }
 
