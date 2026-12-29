@@ -85,15 +85,29 @@ jobs:
             exit 1
           fi
           echo "Supabase Auth, Yandex Geocoder, reverse GPS and Geosuggest passed."
-          CSS_PATH="/app-static/_expo/static/css/web-8816cc5495b335db640dce2aa04ab5c7.css"
+          SITE_INDEX="/tmp/ladygo-health-index.html"
+          SITE_INDEX_STATUS="$(curl -sS --max-time 12 -o "$SITE_INDEX" -w '%{http_code}' https://ladygo-kav.ru/ 2>/dev/null || true)"
+          echo "Live LadyGo homepage for bundle discovery: HTTP ${SITE_INDEX_STATUS:-no response}"
+          [ "$SITE_INDEX_STATUS" = "200" ] || { head -c 700 "$SITE_INDEX"; echo; exit 1; }
+          JS_RELATIVE_PATH="$(grep -Eo 'data-bundle-path="/_expo/static/js/web/[^"]+\.js"' "$SITE_INDEX" | head -n 1 | sed 's/^data-bundle-path="//;s/"$//')"
+          CSS_PROXY_URL="$(grep -Eo 'https://ladygo-edge-router\.nasral08-16\.workers\.dev/api/app-static/_expo/static/css/[^"]+\.css' "$SITE_INDEX" | head -n 1)"
+          if [ -z "$JS_RELATIVE_PATH" ] || [ -z "$CSS_PROXY_URL" ]; then
+            echo "The live homepage did not expose both the current Expo JavaScript bundle and CSS asset."
+            grep -Eo 'data-bundle-path="[^"]+"|https://ladygo-edge-router[^"]+\.css' "$SITE_INDEX" || true
+            exit 1
+          fi
+          JS_PATH="/app-static$JS_RELATIVE_PATH"
+          CSS_PATH="${CSS_PROXY_URL#https://ladygo-edge-router.nasral08-16.workers.dev/api}"
+          echo "Discovered live LadyGo JS asset: $JS_PATH"
+          echo "Discovered live LadyGo CSS asset: $CSS_PATH"
           CSS_STATUS="$(curl -sS --max-time 10 -D /tmp/ladygo-app.headers -o /tmp/ladygo-app.css -w '%{http_code}' "$ACTIVE_API_BASE$CSS_PATH" 2>/dev/null || true)"
           CSS_TYPE="$(grep -i '^content-type:' /tmp/ladygo-app.headers | tail -1 | tr -d '\r' || true)"
           echo "LadyGo app CSS through API gateway: HTTP ${CSS_STATUS:-no response}; $CSS_TYPE"
           [ "$CSS_STATUS" = "200" ] && echo "$CSS_TYPE" | grep -qi 'text/css' && grep -q 'html,body,#root' /tmp/ladygo-app.css || { head -c 700 /tmp/ladygo-app.css; echo; exit 1; }
-          JS_PATH="/app-static/_expo/static/js/web/AppEntry-1e552a860dadfbf24caf89f1905f8125.js"
-          JS_STATUS="$(curl -sS --max-time 15 -o /tmp/ladygo-app.js -w '%{http_code}' "$ACTIVE_API_BASE$JS_PATH" 2>/dev/null || true)"
-          echo "LadyGo app JS through API gateway: HTTP ${JS_STATUS:-no response}"
-          [ "$JS_STATUS" = "200" ] && [ -s /tmp/ladygo-app.js ] || { head -c 700 /tmp/ladygo-app.js; echo; exit 1; }
+          JS_STATUS="$(curl -sS --max-time 15 -D /tmp/ladygo-js.headers -o /tmp/ladygo-app.js -w '%{http_code}' "$ACTIVE_API_BASE$JS_PATH" 2>/dev/null || true)"
+          JS_TYPE="$(grep -i '^content-type:' /tmp/ladygo-js.headers | tail -1 | tr -d '\r' || true)"
+          echo "LadyGo app JS through API gateway: HTTP ${JS_STATUS:-no response}; $JS_TYPE"
+          [ "$JS_STATUS" = "200" ] && [ -s /tmp/ladygo-app.js ] && echo "$JS_TYPE" | grep -Eqi 'javascript|ecmascript' || { head -c 700 /tmp/ladygo-app.js; echo; exit 1; }
 
           ROUTER_HOME="/tmp/ladygo-router-home.html"
           ROUTER_HOME_STATUS="$(curl -sS --max-time 10 -o "$ROUTER_HOME" -w '%{http_code}' "https://ladygo-edge-router.nasral08-16.workers.dev/" 2>/dev/null || true)"
