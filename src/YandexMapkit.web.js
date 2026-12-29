@@ -493,15 +493,32 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
   const hostRef = useRef(null);
   const mapRef = useRef(null);
   const overlaysRef = useRef([]);
+  const driverMarkerRef = useRef(null);
+  const driverMarkerFrameRef = useRef(0);
   const propsRef = useRef(props);
   propsRef.current = props;
 
   const syncOverlays = useCallback(() => {
     const map = mapRef.current, maps = typeof window !== 'undefined' ? window.ymaps : null;
     if (!map || !maps) return;
-    overlaysRef.current.forEach(item => { try { map.geoObjects.remove(item); } catch (_) {} });
-    overlaysRef.current = [];
+    // Keep the driver's Placemark attached to the map. Recreating it on
+    // every GPS update makes the vehicle jump; interpolate its coordinates.
+    overlaysRef.current.forEach(item => {
+      if (item === driverMarkerRef.current) return;
+      try { map.geoObjects.remove(item); } catch (_) {}
+    });
+    overlaysRef.current = driverMarkerRef.current ? [driverMarkerRef.current] : [];
     const { markers, polylines } = childItems(propsRef.current.children);
+    const hasDriverMarker = markers.some(item => String(item.identifier || '').includes('driver'));
+    if (!hasDriverMarker && driverMarkerRef.current) {
+      if (driverMarkerFrameRef.current && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(driverMarkerFrameRef.current);
+      }
+      driverMarkerFrameRef.current = 0;
+      try { map.geoObjects.remove(driverMarkerRef.current); } catch (_) {}
+      overlaysRef.current = overlaysRef.current.filter(item => item !== driverMarkerRef.current);
+      driverMarkerRef.current = null;
+    }
     polylines.forEach(item => {
       const points = (item.points || []).map(p => [Number(p.latitude), Number(p.longitude)]).filter(p => p.every(Number.isFinite));
       if (points.length < 2) return;
@@ -528,11 +545,45 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
       if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
       const id = String(item.identifier || ''), label = labelFrom(item.children).trim().slice(0, 8);
       const isDriver = id.includes('driver'), isDestination = id.includes('destination'), isStop = id.includes('stop');
+      if (isDriver && driverMarkerRef.current) {
+        const marker = driverMarkerRef.current;
+        const geometry = marker.geometry;
+        const from = geometry?.getCoordinates?.() || [lat, lon];
+        const to = [lat, lon];
+        if (driverMarkerFrameRef.current && typeof window.cancelAnimationFrame === 'function') {
+          window.cancelAnimationFrame(driverMarkerFrameRef.current);
+        }
+        driverMarkerFrameRef.current = 0;
+        const distance = Math.hypot(Number(from[0]) - lat, Number(from[1]) - lon);
+        if (distance < 0.000005 || typeof window.requestAnimationFrame !== 'function') {
+          geometry?.setCoordinates?.(to);
+        } else {
+          let startedAt = 0;
+          const duration = 750;
+          const animate = timestamp => {
+            if (driverMarkerRef.current !== marker) return;
+            if (!startedAt) startedAt = timestamp;
+            const progress = Math.min(1, (timestamp - startedAt) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            geometry.setCoordinates([
+              Number(from[0]) + (to[0] - Number(from[0])) * eased,
+              Number(from[1]) + (to[1] - Number(from[1])) * eased
+            ]);
+            if (progress < 1) driverMarkerFrameRef.current = window.requestAnimationFrame(animate);
+            else driverMarkerFrameRef.current = 0;
+          };
+          driverMarkerFrameRef.current = window.requestAnimationFrame(animate);
+        }
+        overlaysRef.current.push(marker);
+        return;
+      }
       const marker = new maps.Placemark([lat, lon], { iconCaption: label, hintContent: label || id }, {
         preset: isDriver ? 'islands#blueAutoIcon' : isDestination ? 'islands#darkGreenCircleDotIcon' : isStop ? 'islands#orangeCircleIcon' : 'islands#greenCircleDotIcon',
         zIndex: Number(item.zIndex) || 10, iconCaptionMaxWidth: 90
       });
-      map.geoObjects.add(marker); overlaysRef.current.push(marker);
+      map.geoObjects.add(marker);
+      if (isDriver) driverMarkerRef.current = marker;
+      overlaysRef.current.push(marker);
     });
   }, []);
 
@@ -585,7 +636,13 @@ export const YandexMapView = forwardRef(function LadyGoYandexMapWeb(props, forwa
       syncOverlays();
     }).catch(error => { console.error('LadyGo Yandex Maps web adapter failed:', error); propsRef.current.onMapError?.(error); });
     return () => {
-      alive = false; overlaysRef.current = [];
+      alive = false;
+      if (driverMarkerFrameRef.current && typeof window.cancelAnimationFrame === 'function') {
+        window.cancelAnimationFrame(driverMarkerFrameRef.current);
+      }
+      driverMarkerFrameRef.current = 0;
+      driverMarkerRef.current = null;
+      overlaysRef.current = [];
       if (mapRef.current) { try { mapRef.current.destroy(); } catch (_) {} mapRef.current = null; }
     };
   }, [syncOverlays]);
