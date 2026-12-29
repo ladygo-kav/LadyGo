@@ -1648,6 +1648,26 @@ export default function LadyGoApp() {
         setProfileLoadError('');
         return knownProfile;
       }
+      const accessDenied = /permission denied|row-level security|not authorized|forbidden/i
+        .test(String(lastError?.message || lastError || ''));
+      if (accessDenied) {
+        // Do not turn a successful Auth login into a failed login just because
+        // the profile SELECT policy is temporarily missing on the database.
+        // Keep the fallback least-privileged; admin/driver access is never
+        // inferred from metadata and becomes available only after a real
+        // authorized profile row can be read.
+        const safeProfile = {
+          id: u.id,
+          email: u.email || '',
+          phone: u.user_metadata?.phone || '',
+          role: 'passenger'
+        };
+        profileRef.current = safeProfile;
+        setProfile(safeProfile);
+        setProfileLoadError('');
+        console.warn('LadyGo profile read was denied; signed in with a least-privileged passenger profile until access is restored.');
+        return safeProfile;
+      }
       setProfileLoadError('Не удалось загрузить профиль. Проверьте подключение и повторите попытку.');
       throw lastError;
     }
