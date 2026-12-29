@@ -10,7 +10,7 @@ on:
       - main
       - fix-preorder-input-and-icon-1.17.38
     paths-ignore:
-      - '.github/workflows/android-apk.yml'
+      - '.github/workflows/**'
       - '.nojekyll'
       - 'CNAME'
       - 'index.html'
