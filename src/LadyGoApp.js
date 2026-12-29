@@ -4234,7 +4234,7 @@ export default function LadyGoApp() {
       setRouteInfo(null);
       try {
         const { data, error } = await supabase.functions.invoke('pricing-service', {
-          body: { action: 'quote', tariff_id: tariff, points: [pickup, destination, ...destinationStops.map(stop => stop.point)], route_stops: quotedRouteStops }
+          body: { action: 'quote', client_platform: Platform.OS === 'web' ? 'web' : 'native', tariff_id: tariff, points: [pickup, destination, ...destinationStops.map(stop => stop.point)], route_stops: quotedRouteStops }
         });
         if (error) throw error;
         if (!alive || !data?.price_token) {
@@ -4271,7 +4271,7 @@ export default function LadyGoApp() {
         }
       }
     };
-    const quoteTimer = setTimeout(() => { void getQuote(); }, 450);
+    const quoteTimer = setTimeout(() => { void getQuote(); }, Platform.OS === 'web' ? 140 : 450);
     return () => {
       alive = false;
       clearTimeout(quoteTimer);
