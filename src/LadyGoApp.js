@@ -3732,6 +3732,7 @@ export default function LadyGoApp() {
 
   const locate = async ({ silent = false } = {}) => {
     const requestId = ++pickupGeocodeRequest.current;
+    let positionRevision = 0;
     const isValidPosition = position => {
       const coords = position?.coords;
       const latitude = Number(coords?.latitude);
@@ -3749,12 +3750,22 @@ export default function LadyGoApp() {
         latitude: Number(position.coords.latitude),
         longitude: Number(position.coords.longitude)
       };
+      const revision = ++positionRevision;
       setPickup(point);
       setPickupText('Определяем адрес…');
-      const resolvedAddress = await reverseGeocodeAddress(point);
-      if (requestId === pickupGeocodeRequest.current) {
-        setPickupText(resolvedAddress || 'Адрес не найден — уточните точку на карте');
-      }
+      // Never block the location button on reverse geocoding. The map and
+      // pickup coordinates appear immediately; the street label fills in as
+      // soon as Yandex responds. Ignore stale results from an older GPS fix.
+      void reverseGeocodeAddress(point).then(resolvedAddress => {
+        if (requestId === pickupGeocodeRequest.current && revision === positionRevision) {
+          setPickupText(resolvedAddress || 'Адрес не найден — уточните точку на карте');
+        }
+      }).catch(error => {
+        console.warn('LadyGo pickup reverse geocoding failed:', error?.message || error);
+        if (requestId === pickupGeocodeRequest.current && revision === positionRevision) {
+          setPickupText(ADDRESS_UNRESOLVED_LABEL);
+        }
+      });
       return point;
     };
 
