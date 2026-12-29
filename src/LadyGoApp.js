@@ -1000,7 +1000,7 @@ function MapPanel({ pickup, destination, destinationStops = [], route, onLocate,
 
   useEffect(() => {
     if (mapLoadState === 'loaded' || mapLoadState === 'failed') return;
-    const timeout = setTimeout(() => setMapLoadState('failed'), 20000);
+    const timeout = setTimeout(() => setMapLoadState('failed'), 12000);
     return () => clearTimeout(timeout);
   }, [mapLoadState, mapAttempt]);
 
@@ -1542,7 +1542,7 @@ export default function LadyGoApp() {
     // Auth can succeed while the first profile read races session persistence or
     // a gateway transition. Retry the same authenticated read before showing a
     // fatal screen; do not create or downgrade an existing user's profile.
-    for (let attempt = 0; attempt < 4; attempt += 1) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         const result = await supabase.from('profiles').select('*').eq('id', u.id).maybeSingle();
         if (result.error) throw result.error;
@@ -1551,7 +1551,7 @@ export default function LadyGoApp() {
         break;
       } catch (error) {
         lastError = error;
-        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, 400 * (attempt + 1)));
+        if (attempt < 1) await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
       }
     }
 
@@ -1790,7 +1790,7 @@ export default function LadyGoApp() {
         console.warn('LadyGo auth bootstrap safety deadline reached; opening the app without blocking on session restore.');
         setBoot(false);
       }
-    }, 10000);
+    }, 4500);
 
     if (supabase) {
       const bootstrapAuthSequence = authEventSequenceRef.current;
@@ -1802,7 +1802,7 @@ export default function LadyGoApp() {
         sessionRequest = Promise.resolve({ data: { session: null }, error: null });
       }
       const sessionDeadline = new Promise((_, reject) => {
-        bootTimeout = setTimeout(() => reject(new Error('Auth bootstrap exceeded 8 seconds')), 8000);
+        bootTimeout = setTimeout(() => reject(new Error('Auth bootstrap exceeded 4 seconds')), 4000);
       });
       Promise.race([sessionRequest, sessionDeadline])
         .then(({ data, error }) => {
@@ -4694,7 +4694,7 @@ export default function LadyGoApp() {
         <Text style={st.searchRouteContextAddress} numberOfLines={1}>{searchField === 'destination' ? pickupText : destinationText}</Text>
       </View>
     </View> : null}
-    {searching && <ActivityIndicator color={P.green} style={{ marginTop: 20 }}/>}
+    {searching && <View accessibilityRole="status" style={{ marginTop: 16, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, marginHorizontal: 14 }}><ActivityIndicator color={P.green}/><Text style={{ color: P.muted, fontSize: 13, fontWeight: '700' }}>Ищем адрес через Яндекс…</Text></View>}}
     <ScrollView keyboardShouldPersistTaps="handled">
       {savedPlacesLoading && <ActivityIndicator color={P.green} style={{ marginTop: 12 }}/>}
       {savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
