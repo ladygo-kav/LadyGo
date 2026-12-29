@@ -1,8 +1,8 @@
 {
   "enabled": true,
   "minimumVersion": "1.17.76",
-  "policyRevision": "1.17.76-1",
-  "title": "Обновите приложение",
-  "message": "Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.",
+  "policyRevision": "1.17.78-1",
+  "title": "Обновление LadyGo",
+  "message": "Исправлен расчёт стоимости и маршрута поездки. Обновите приложение для отображения источника дорожных данных.",
   "downloadUrl": "https://ladygo-kav.ru/download.html?autostart=1"
 }
