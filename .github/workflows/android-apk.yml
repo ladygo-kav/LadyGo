@@ -156,8 +156,9 @@ jobs:
       - name: Restore optimized Gradle cache
         uses: gradle/actions/setup-gradle@v6.5.0
         with:
-          cache-provider: basic
+          cache-provider: enhanced
           cache-read-only: false
+          cache-cleanup: on-success
 
       - name: Configure reliable Maven Central mirror for every Gradle repository
         run: |
