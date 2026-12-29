@@ -292,7 +292,7 @@ jobs:
 
       - name: Open or update one alert issue when a check fails
         if: always() && steps.check.outputs.failed == '1'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const title = "LadyGo website DNS/HTTPS health alert";
@@ -343,13 +343,20 @@ jobs:
       - name: Wait for GitHub Pages branch deployment
         run: sleep 45
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
+      - name: Cache npm packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-${{ hashFiles('package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
       - name: Install browser test runner
-        run: npm install --no-save --package-lock=false playwright
+        run: npm install --prefer-offline --no-audit --no-fund --no-progress --no-save --package-lock=false playwright
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Open production site and detect a stuck boot screen
