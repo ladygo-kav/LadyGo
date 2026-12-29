@@ -3751,6 +3751,8 @@ export default function LadyGoApp() {
         if (emailLogin.error) throw emailLogin.error;
         authData = emailLogin.data;
       } else {
+        // Resolve every phone-based identity on the server (passenger, driver,
+        // admin and legacy accounts); never pin a role to a client-side email.
         const loginResult = await supabase.functions.invoke('phone-password-login', {
           body: { phone: '+7' + phoneDigits, password }
         });
