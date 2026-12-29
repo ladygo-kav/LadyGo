@@ -22,9 +22,6 @@ const normalizeRussianPhone = (value: unknown) => {
   return digits.length === 10 ? digits : "";
 };
 
-// Prefer the established profile when old data contains duplicate phone rows.
-// Password validation is still performed by Supabase Auth for the selected
-// account; no password is read from the database or stored by this function.
 const profilePriority = (profile: any) => {
   if (profile?.is_super_admin === true) return 300;
   if (profile?.role === "admin") return 200;
@@ -95,11 +92,9 @@ Deno.serve(async (req: Request) => {
   });
 
   try {
-    // All candidate lookup stays on the server. Phone numbers are normalized
-    // before comparing, so +7, 7, 8 and national 10-digit formats are equal.
     const { data: profiles, error: profileError } = await service
       .from("profiles")
-      .select("id, phone, role, is_super_admin, created_at")
+      .select("id, phone, role, is_super_admin, created_at, email")
       .not("phone", "is", null)
       .range(0, 1999);
 
@@ -117,16 +112,21 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Слишком много старых профилей с этим номером. Обратитесь в поддержку." }, 409);
     }
 
-    // Test candidates in a deterministic order and stop at the first correct
-    // password. This removes the old false ambiguity error when duplicate
-    // profiles share a phone, without merging or deleting any user's data.
     for (const profile of matchingProfiles) {
       const { data: userResult, error: userError } = await service.auth.admin.getUserById(String(profile.id));
       if (userError || !userResult?.user) continue;
 
       const user = userResult.user;
-      let session = null;
+      const authPhone = normalizeRussianPhone(user.phone);
+      const syntheticPhoneMatch = String(user.email || "").match(/^phone-(\d{10})@auth\.ladygo\.app$/i);
 
+      // Ignore stale profile.phone links when the Auth identity itself proves
+      // that the account belongs to another number. This prevents a duplicate
+      // passenger profile from shadowing the real admin identity for this phone.
+      if (authPhone && authPhone !== phoneDigits) continue;
+      if (syntheticPhoneMatch && syntheticPhoneMatch[1] !== phoneDigits) continue;
+
+      let session = null;
       if (user.email) {
         const candidate = createClient(supabaseUrl, anonKey, {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -138,9 +138,7 @@ Deno.serve(async (req: Request) => {
         if (!error && data?.session) session = data.session;
       }
 
-      // Support genuine phone-only Auth users too. Do not retry the same
-      // phone identity for old email-backed profiles with no valid password.
-      if (!session && !user.email && normalizeRussianPhone(user.phone) === phoneDigits) {
+      if (!session && !user.email && authPhone === phoneDigits) {
         const phoneClient = createClient(supabaseUrl, anonKey, {
           auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
         });
