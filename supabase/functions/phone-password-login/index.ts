@@ -112,11 +112,15 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Слишком много старых профилей с этим номером. Обратитесь в поддержку." }, 409);
     }
 
+    const attemptedUserIds = new Set<string>();
+    let lastAuthFailure: { status: number; code: string } | null = null;
+
     for (const profile of matchingProfiles) {
       const { data: userResult, error: userError } = await service.auth.admin.getUserById(String(profile.id));
       if (userError || !userResult?.user) continue;
 
       const user = userResult.user;
+      attemptedUserIds.add(String(user.id));
       const authPhone = normalizeRussianPhone(user.phone);
       const syntheticPhoneMatch = String(user.email || "").match(/^phone-(\d{10})@auth\.ladygo\.app$/i);
 
@@ -136,6 +140,10 @@ Deno.serve(async (req: Request) => {
           password,
         });
         if (!error && data?.session) session = data.session;
+        else if (error) lastAuthFailure = {
+          status: Number((error as any)?.status || 0),
+          code: String((error as any)?.code || "AUTH_REJECTED"),
+        };
       }
 
       if (!session && !user.email && authPhone === phoneDigits) {
@@ -147,6 +155,10 @@ Deno.serve(async (req: Request) => {
           password,
         });
         if (!error && data?.session) session = data.session;
+        else if (error) lastAuthFailure = {
+          status: Number((error as any)?.status || 0),
+          code: String((error as any)?.code || "AUTH_REJECTED"),
+        };
       }
 
       if (session) {
@@ -155,6 +167,67 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // Older LadyGo accounts may have a valid Auth identity but a missing,
+    // formatted differently, or stale public.profiles.phone link. Search Auth
+    // identities as a bounded fallback so those users are not locked out just
+    // because the profile table did not contain a matching phone row.
+    const { data: authUsers, error: authUsersError } = await service.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    if (authUsersError) throw authUsersError;
+
+    const authPhoneMatches = (authUsers?.users || []).filter((user: any) => {
+      if (!user?.id || attemptedUserIds.has(String(user.id))) return false;
+      const actualPhone = normalizeRussianPhone(user.phone)
+        || normalizeRussianPhone(user.user_metadata?.phone)
+        || normalizeRussianPhone(user.app_metadata?.phone);
+      const syntheticPhone = String(user.email || "").match(/^phone-(\\d{10})@auth\\.ladygo\\.app$/i);
+      return actualPhone === phoneDigits || syntheticPhone?.[1] === phoneDigits;
+    });
+
+    for (const user of authPhoneMatches) {
+      let session = null;
+      if (user.email) {
+        const candidate = createClient(supabaseUrl, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data, error } = await candidate.auth.signInWithPassword({
+          email: user.email,
+          password,
+        });
+        if (!error && data?.session) session = data.session;
+        else if (error) lastAuthFailure = {
+          status: Number((error as any)?.status || 0),
+          code: String((error as any)?.code || "AUTH_REJECTED"),
+        };
+      }
+      if (!session && !user.email && normalizeRussianPhone(user.phone) === phoneDigits) {
+        const phoneClient = createClient(supabaseUrl, anonKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data, error } = await phoneClient.auth.signInWithPassword({
+          phone: "+7" + phoneDigits,
+          password,
+        });
+        if (!error && data?.session) session = data.session;
+        else if (error) lastAuthFailure = {
+          status: Number((error as any)?.status || 0),
+          code: String((error as any)?.code || "AUTH_REJECTED"),
+        };
+      }
+      if (session) {
+        attempts.delete(rateKey);
+        return json(sessionPayload(session));
+      }
+    }
+
+    console.info("LadyGo phone login rejected", {
+      profileCandidates: matchingProfiles.length,
+      authFallbackCandidates: authPhoneMatches.length,
+      authStatus: lastAuthFailure?.status || 0,
+      authCode: lastAuthFailure?.code || "NO_MATCHING_AUTH_IDENTITY",
+    });
     return json({ error: "Номер телефона или пароль указаны неверно." }, 401);
   } catch (error) {
     console.error("LadyGo phone login failed:", error instanceof Error ? error.message : "unknown error");
