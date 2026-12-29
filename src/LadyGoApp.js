@@ -4185,7 +4185,7 @@ export default function LadyGoApp() {
   useEffect(() => {
     let alive = true;
     const getQuote = async () => {
-      if (!pickup || !destination || !supabase) {
+      if (!session?.user?.id || !session?.access_token || !pickup || !destination || !supabase) {
         setQuote(null);
         setQuoteError('');
         setRoute([]);
@@ -4240,7 +4240,7 @@ export default function LadyGoApp() {
       alive = false;
       clearTimeout(quoteTimer);
     };
-  }, [quoteInputKey, quoteRefresh]);
+  }, [quoteInputKey, quoteRefresh, session?.user?.id]);
 
   const createOrder = async () => {
     if (profile?.role !== 'passenger' || profile?.is_super_admin) {
