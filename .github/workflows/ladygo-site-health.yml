@@ -249,7 +249,7 @@ jobs:
           else
             fail "Latest APK HEAD check failed: $APK_HEAD."
           fi
-          if grep -Eqi '^content-disposition: attachment;.*LadyGo\.apk' /tmp/ladygo-apk-head.txt; then pass "APK response is marked as a LadyGo.apk attachment."; else fail "APK response is missing the LadyGo.apk attachment header."; fi
+          if grep -Eqi '^content-disposition: attachment;.*LadyGo\.[0-9]+\.[0-9]+\.[0-9]+\.apk' /tmp/ladygo-apk-head.txt; then pass "APK response is marked as a versioned LadyGo APK attachment."; else fail "APK response is missing the versioned LadyGo APK attachment header."; fi
 
           RANGE_OUTPUT="$(curl -sS -L --retry 2 --retry-all-errors --retry-delay 2 --max-redirs 8 --max-time 120 -H 'Range: bytes=0-1023' -D /tmp/ladygo-apk-range-headers.txt -o /tmp/ladygo-apk-range.bin -w '%{http_code}|%{size_download}' "$APK_URL" 2>&1)"
           RANGE_CODE=$?
