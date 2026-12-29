@@ -3874,6 +3874,28 @@ export default function LadyGoApp() {
     }
   };
 
+  const requestPhonePasswordReset = async () => {
+    const phoneDigits = normalizeRussianNationalPhone(phoneDigitsInput);
+    if (phoneDigits.length !== 10) {
+      Alert.alert('Проверь номер', 'Введи 10 цифр номера телефона после +7.');
+      return;
+    }
+    if (!supabase) {
+      Alert.alert('Сервис недоступен', 'Не удалось подключиться к восстановлению доступа.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('phone-password-login', {
+        body: { action: 'request_password_reset', phone: '+7' + phoneDigits }
+      });
+      if (error) throw await unwrapAuthFunctionError(error);
+      Alert.alert('Проверь почту', data?.message || 'Если к номеру привязан один подтверждённый email, ссылка отправлена. Проверь папку «Спам».');
+    } catch (error) {
+      Alert.alert('Не удалось восстановить доступ', translateError(await unwrapAuthFunctionError(error)));
+    } finally { setBusy(false); }
+  };
+
   const saveRecoveredPassword = async () => {
     if (newPassword.length < 8) {
       Alert.alert('Слишком короткий пароль', 'Новый пароль должен содержать не менее 8 символов.');
@@ -4823,7 +4845,7 @@ export default function LadyGoApp() {
         accessibilityLabel={register ? 'Пароль для нового аккаунта' : 'Пароль аккаунта'}
         returnKeyType="done"
       />
-      {!register && loginWithEmail && <TouchableOpacity onPress={requestPasswordReset} disabled={busy} style={{alignSelf:'flex-start',paddingVertical:4}}>
+      {!register && <TouchableOpacity onPress={loginWithEmail ? requestPasswordReset : requestPhonePasswordReset} disabled={busy} style={{alignSelf:'flex-start',paddingVertical:4}}>
         <Text style={{color:P.green,fontSize:12,fontWeight:'800'}}>Забыли пароль?</Text>
       </TouchableOpacity>}
       <TouchableOpacity onPress={() => setLegalAccepted(value => !value)} activeOpacity={0.8} accessibilityRole="checkbox" accessibilityState={{ checked: legalAccepted }} style={{flexDirection:'row',alignItems:'flex-start',gap:10,paddingVertical:10}}>
