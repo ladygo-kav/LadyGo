@@ -5070,6 +5070,9 @@ export default function LadyGoApp() {
           <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:P.muted,fontSize:12}}>Тариф</Text><Text style={{color:P.ink,fontSize:12,fontWeight:'700'}}>{TARIFFS.find(t=>t.id===tariff)?.name||'Поездка'}</Text></View>
           <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:P.muted,fontSize:12}}>Расстояние</Text><Text style={{color:P.ink,fontSize:12,fontWeight:'700'}}>{authoritativeKm?authoritativeKm.toFixed(1)+' км':'—'}</Text></View>
           <View style={{flexDirection:'row',justifyContent:'space-between'}}><Text style={{color:P.muted,fontSize:12}}>Время в пути</Text><Text style={{color:P.ink,fontSize:12,fontWeight:'700'}}>{authoritativeMinutes?Math.round(authoritativeMinutes)+' мин':'—'}</Text></View>
+          {String(quote?.breakdown?.route_provider||'').includes('Valhalla') && <TouchableOpacity onPress={()=>Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{})}>
+            <Text style={{color:P.muted,fontSize:10,lineHeight:15}}>Маршрут: Valhalla · дорожные данные © OpenStreetMap contributors</Text>
+          </TouchableOpacity>}
           <Text style={{color:P.muted,fontSize:10,lineHeight:15}}>Стоимость подтверждена сервером и может измениться только по правилам тарифа при изменении маршрута.</Text>
         </View>}
 
