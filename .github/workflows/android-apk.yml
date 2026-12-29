@@ -74,7 +74,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-          gradle-home-cache-cleanup: true
+          cache-cleanup: true
 
       - name: Install dependencies
         run: npm install --prefer-offline --no-audit --no-fund --no-progress
@@ -227,7 +227,9 @@ jobs:
 
       - name: Build release APK with the established LadyGo Android signing identity
         working-directory: android
-        run: ./gradlew assembleRelease --daemon --build-cache --parallel --max-workers=4
+        run: |
+          ./gradlew assembleRelease --daemon --build-cache --parallel --max-workers=4 \
+            -Dorg.gradle.jvmargs="-Xmx2g -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8"
 
       - name: Verify package, Android 9 minimum, 64-bit ABI and previous signing identity
         shell: bash
