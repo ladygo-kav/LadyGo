@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# The emulator runner creates its default supported AVD. Do not hardcode a
+# product profile name that can be absent from the hosted SDK image catalog.
+
 APK="android/app/build/outputs/apk/release/app-release.apk"
 PACKAGE="com.ladygo.app"
 ARTIFACT_DIR="artifacts/ladygo-android-emulator"
