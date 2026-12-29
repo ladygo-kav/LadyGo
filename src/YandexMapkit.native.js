@@ -6,8 +6,8 @@ import {
 } from 'expo-yandex-mapkit';
 
 const YANDEX_PROXY_BASES = [
-  'https://ladygo-api.nasral08-16.workers.dev/yandex',
-  'https://ladygo-edge-router.nasral08-16.workers.dev/api/yandex'
+  'https://ladygo-edge-router.nasral08-16.workers.dev/api/yandex',
+  'https://ladygo-api.nasral08-16.workers.dev/yandex'
 ];
 const YANDEX_REQUEST_TIMEOUT_MS = 4000;
 const YANDEX_TOTAL_TIMEOUT_MS = 8500;
