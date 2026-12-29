@@ -5,6 +5,8 @@ const ALLOW_HEADERS = "authorization, apikey, content-type, x-client-info, x-sup
 const ALLOWED_ORIGINS = new Set(["https://ladygo.pages.dev", "https://ladygo-kav.ru", "https://www.ladygo-kav.ru"]);
 const YANDEX_GEOCODER_URL = "https://geocode-maps.yandex.ru/v1/";
 const YANDEX_SUGGEST_URL = "https://suggest-maps.yandex.ru/v1/suggest";
+const YANDEX_ROUTER_URL = "https://api.routing.yandex.net/v2/route";
+const yandexRouteRequests = new Map();
 
 const APP_STATIC_PREFIX = "/app-static/";
 const APP_STATIC_UPSTREAM = "https://raw.githubusercontent.com/ladygo-kav/LadyGo/main/";
@@ -177,6 +179,103 @@ async function proxyYandex(request, incoming, env, corsHeaders, kind) {
   }
 }
 
+
+function allowYandexRouteRequest(request) {
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const now = Date.now();
+  const windowMs = 60_000;
+  const maxRequests = 24;
+  const current = yandexRouteRequests.get(ip);
+  if (!current || now - current.startedAt >= windowMs) {
+    yandexRouteRequests.set(ip, { startedAt: now, count: 1 });
+    if (yandexRouteRequests.size > 4000) {
+      for (const [key, value] of yandexRouteRequests) {
+        if (now - value.startedAt >= windowMs) yandexRouteRequests.delete(key);
+      }
+    }
+    return true;
+  }
+  if (current.count >= maxRequests) return false;
+  current.count += 1;
+  return true;
+}
+
+async function proxyYandexRoute(request, incoming, env, corsHeaders) {
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
+  if (request.method !== "GET") return json({ error: "Method not allowed", code: "YANDEX_ROUTE_METHOD" }, 405, corsHeaders);
+  if (!allowYandexRouteRequest(request)) {
+    return json({ error: "Слишком много запросов маршрутизации. Повтори попытку позже.", code: "YANDEX_ROUTE_RATE_LIMIT" }, 429, corsHeaders);
+  }
+
+  const source = incoming.searchParams;
+  const rawWaypoints = String(source.get("waypoints") || "");
+  const waypoints = rawWaypoints.split("|").map(value => value.trim()).filter(Boolean);
+  if (waypoints.length < 2 || waypoints.length > 50) {
+    return json({ error: "Для маршрута требуется от двух до пятидесяти точек.", code: "YANDEX_ROUTE_POINTS" }, 400, corsHeaders);
+  }
+  const normalized = [];
+  for (const pair of waypoints) {
+    const values = pair.split(",").map(Number);
+    const latitude = values[0], longitude = values[1];
+    if (values.length !== 2 || !Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+      return json({ error: "Координаты маршрута некорректны.", code: "YANDEX_ROUTE_COORDINATES" }, 400, corsHeaders);
+    }
+    normalized.push(latitude.toFixed(6) + "," + longitude.toFixed(6));
+  }
+  const mode = source.get("mode") || "driving";
+  if (mode !== "driving") {
+    return json({ error: "Для расчёта LadyGo поддерживается только автомобильный маршрут.", code: "YANDEX_ROUTE_MODE" }, 400, corsHeaders);
+  }
+
+  // The Router API key is preferred. The Geocoder key is attempted only as
+  // a compatibility check for existing Yandex projects that use one key for
+  // several enabled APIs; no key is ever returned to the caller.
+  const apiKey = env.YANDEX_ROUTING_API_KEY || env.YANDEX_GEOCODER_API_KEY;
+  if (!apiKey) {
+    return json({ error: "На сервере не настроен ключ Yandex Router API.", code: "YANDEX_ROUTING_KEY_MISSING" }, 503, corsHeaders);
+  }
+
+  const target = new URL(YANDEX_ROUTER_URL);
+  target.searchParams.set("apikey", apiKey);
+  target.searchParams.set("waypoints", normalized.join("|"));
+  target.searchParams.set("mode", "driving");
+  const traffic = source.get("traffic");
+  if (traffic === "disabled" || traffic === "enabled") target.searchParams.set("traffic", traffic);
+  if (source.get("avoid_tolls") === "true") target.searchParams.set("avoid_tolls", "true");
+
+  try {
+    const upstream = await fetch(target.toString(), {
+      method: "GET",
+      headers: {
+        "accept": "application/json",
+        "referer": "https://ladygo-kav.ru/",
+        "origin": "https://ladygo-kav.ru"
+      },
+      signal: AbortSignal.timeout(12_000)
+    });
+    const body = await upstream.text();
+    let payload;
+    try { payload = body ? JSON.parse(body) : {}; }
+    catch (_) { payload = { error: "Yandex Router returned a non-JSON response" }; }
+    if (!upstream.ok) {
+      // Return a sanitized error body. Never include request URLs or API keys.
+      const errors = Array.isArray(payload?.errors) ? payload.errors.map(value => String(value).slice(0, 180)) : [];
+      return json({
+        error: errors[0] || "Yandex Router temporarily rejected the route request.",
+        code: upstream.status === 401 || upstream.status === 403 ? "YANDEX_ROUTING_KEY_REJECTED" : "YANDEX_ROUTING_UPSTREAM",
+        upstream_status: upstream.status
+      }, upstream.status === 401 || upstream.status === 403 ? 503 : upstream.status, corsHeaders);
+    }
+    return json(payload, 200, corsHeaders);
+  } catch (error) {
+    return json({
+      error: "Официальный сервис маршрутизации Яндекс временно недоступен.",
+      code: "YANDEX_ROUTING_UNAVAILABLE"
+    }, 502, corsHeaders);
+  }
+}
+
 export default {
   async fetch(request, env) {
     return handle(request, env);
@@ -205,6 +304,7 @@ async function handle(request, env) {
   if (incoming.pathname.startsWith(APP_STATIC_PREFIX)) return proxyAppStatic(request, incoming);
   if (incoming.pathname === "/yandex/geocode") return proxyYandex(request, incoming, env, corsHeaders, "geocode");
   if (incoming.pathname === "/yandex/suggest") return proxyYandex(request, incoming, env, corsHeaders, "suggest");
+  if (incoming.pathname === "/yandex/route") return proxyYandexRoute(request, incoming, env, corsHeaders);
   if (incoming.pathname === PREFIX || incoming.pathname === PREFIX + "/") return new Response("LadyGo API gateway");
   if (!incoming.pathname.startsWith(PREFIX + "/")) return new Response("Not found", { status: 404 });
 
