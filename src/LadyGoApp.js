@@ -788,7 +788,7 @@ async function findAddresses(query, contextPoint, signal = null) {
   const citySuffix = explicitCity || contextLocality;
   const localContextSearch = Boolean(canonicalStreetAddress)
     || looksLikeStreet(addressPart)
-    || new RegExp('^' + facilityPattern + '(?:\\\\s|$)', 'iu').test(addressPart);
+    || /^(?:школа|лицей|гимназия|детский\\s+сад|детсад|больница|поликлиника|аптека|вокзал|аэропорт|университет|колледж|институт)(?:\\s|$)/iu.test(addressPart);
   const variants = [];
   const fallbackVariants = [];
   const addVariant = (value, target = variants) => {
