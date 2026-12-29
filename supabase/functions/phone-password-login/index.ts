@@ -182,7 +182,7 @@ Deno.serve(async (req: Request) => {
       const actualPhone = normalizeRussianPhone(user.phone)
         || normalizeRussianPhone(user.user_metadata?.phone)
         || normalizeRussianPhone(user.app_metadata?.phone);
-      const syntheticPhone = String(user.email || "").match(/^phone-(\\d{10})@auth\\.ladygo\\.app$/i);
+      const syntheticPhone = String(user.email || "").match(/^phone-(\d{10})@auth\.ladygo\.app$/i);
       return actualPhone === phoneDigits || syntheticPhone?.[1] === phoneDigits;
     });
 
