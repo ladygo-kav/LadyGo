@@ -12,11 +12,9 @@ export const SUPABASE_URL = (
 ).replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_4JdUP9EAqd9GPrywdL6F1w_J1Ha8p5Z';
 const SUPABASE_BACKUP_BASE_URLS = [
-  'https://api.ladygo-kav.ru/supabase',
-  'https://api-gateway.ladygo-kav.ru/supabase',
+  // The custom domain is not delegated to Cloudflare and Pages is a website,
+  // not an API gateway. Keep only the verified Worker and direct Supabase routes.
   'https://ladygo-api.nasral08-16.workers.dev/supabase',
-  'https://ladygo-kav.ru/api/supabase',
-  'https://ladygo.pages.dev/supabase',
   'https://itlzvcklnxznrtaqjttc.supabase.co'
 ];
 const SUPABASE_API_BASE_URLS = [...new Set([SUPABASE_URL, ...SUPABASE_BACKUP_BASE_URLS])];
