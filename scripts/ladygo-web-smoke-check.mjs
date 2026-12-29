@@ -97,6 +97,6 @@ assert.ok(yandexWebAdapter.includes('propsRef.current.onMapError?.(error)'), 'Ya
 assert.ok(yandexWebAdapter.includes('Проверьте доступность api-maps.yandex.ru') && yandexWebAdapter.includes('script.parentNode.removeChild(script)'), 'Yandex browser loader cleans up timed-out scripts and reports actionable network/key errors');
 
 assert.ok(publicIndex.includes('id="ladygo-boot"') && publicIndex.includes('ladygo-boot-spinner'), 'The exported website displays a branded loading screen instead of a blank white page while JavaScript initializes');
-assert.ok(app.includes('auth bootstrap safety deadline reached') && app.includes("Auth bootstrap exceeded 8 seconds") && app.includes('clearTimeout(bootFailSafe)'), 'A stalled Supabase browser auth restore cannot leave the app behind an endless loading spinner');
+assert.ok(app.includes('auth bootstrap safety deadline reached') && app.includes("Auth bootstrap exceeded 4 seconds") && app.includes("}, 4500);") && app.includes('clearTimeout(bootFailSafe)'), 'A stalled Supabase browser auth restore cannot leave the app behind an endless loading spinner');
 assert.ok(read('.github/workflows/ladygo-web.yml').includes('npx expo export --platform web --output-dir dist --clear') && !read('.github/workflows/ladygo-web.yml').includes('--no-minify'), 'Production web bundle is minified to reduce startup time on mobile networks');
 assert.ok(read('public/sw.js').includes('ladygo-app-shell-v24'), 'The new release invalidates the previous service-worker cache');
