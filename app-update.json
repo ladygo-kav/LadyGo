@@ -1,8 +1,8 @@
 {
   "enabled": true,
-  "minimumVersion": "1.17.79",
-  "policyRevision": "1.17.79-search-routing-fix",
-  "title": "Обновите LadyGo",
-  "message": "Исправлено открытие меню адреса «Куда» и расчёт стоимости поездок. Установите обновление.",
+  "minimumVersion": "1.17.76",
+  "policyRevision": "1.17.76-1",
+  "title": "Обновите приложение",
+  "message": "Вышло важное обновление LadyGo. Установите новую версию, чтобы продолжить пользоваться приложением.",
   "downloadUrl": "https://ladygo-kav.ru/download.html?autostart=1"
 }
