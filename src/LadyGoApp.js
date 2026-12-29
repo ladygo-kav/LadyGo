@@ -1292,6 +1292,11 @@ export default function LadyGoApp() {
   const appVersion = Constants.expoConfig?.version || '0.0.0';
 
   useEffect(() => {
+    // Mandatory APK updates are Android-native only; never block the browser website.
+    if (Platform.OS === 'web') {
+      setMandatoryUpdate(null);
+      return undefined;
+    }
     let alive = true;
     let inFlight = false;
     const checkForRequiredUpdate = async () => {
@@ -4685,7 +4690,7 @@ export default function LadyGoApp() {
   const visibleHistoryRows = profile?.role === 'passenger' ? passengerHistoryRows : historyRows;
 
 
-  if (mandatoryUpdate) return <SafeAreaView style={st.updateGate}>
+  if (mandatoryUpdate && Platform.OS !== 'web') return <SafeAreaView style={st.updateGate}>
     <StatusBar hidden={true} barStyle="dark-content" backgroundColor="#F3F7F4"/>
     <View style={st.updateCard}>
       <View style={st.updateIcon}><Text style={st.updateIconText}>↻</Text></View>
