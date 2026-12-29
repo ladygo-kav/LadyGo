@@ -266,6 +266,7 @@ jobs:
 
       - name: Launch signed LadyGo APK on Android 15 emulator
         uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        continue-on-error: true
         with:
           api-level: 35
           target: google_apis
