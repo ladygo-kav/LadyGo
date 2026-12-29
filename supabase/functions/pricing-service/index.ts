@@ -279,6 +279,25 @@ Deno.serve(async req=>{
     return json({route_points:routePoints,distance_km:+(route.distance/1000).toFixed(2),duration_min:Math.round(route.duration/60),route_estimated:false});
   }
   if(!["standard","economy","comfort","comfort_plus"].includes(tariffId))return json({error:"Неизвестный тариф."},400);
+  // Web-only fast path: overlap independent network requests. Native app requests
+  // keep their original sequence and behavior.
+  const webFastPath=body.client_platform==="web";
+  let webRoutePromise:Promise<any>|null=null;
+  let webCitiesPromise:Promise<any>|null=null;
+  let webAvailabilityPromise:Promise<any>|null=null;
+  if(webFastPath){
+    const validPoint=(point:any)=>point&&Number.isFinite(Number(point.latitude))&&Number.isFinite(Number(point.longitude))&&Math.abs(Number(point.latitude))<=90&&Math.abs(Number(point.longitude))<=180;
+    if(points.length<2||!points.every(validPoint))return json({error:"Сначала построй маршрут на карте."},400);
+    webRoutePromise=getRoadRoute(points);
+    webCitiesPromise=db.from("service_cities").select("city_id,latitude,longitude,radius_km").eq("is_active",true);
+    const freshSince=new Date(Date.now()-90000).toISOString();
+    webAvailabilityPromise=Promise.all([
+      db.from("driver_presence").select("driver_id").eq("is_online",true).gte("updated_at",freshSince),
+      db.from("driver_locations").select("driver_id,latitude,longitude,updated_at").gte("updated_at",freshSince),
+      db.from("driver_freezes").select("driver_id").is("lifted_at",null).gt("expires_at",new Date().toISOString()),
+      db.from("orders").select("driver_id").in("status",["accepted","arrived","in_progress"]).not("driver_id","is",null)
+    ]);
+  }
   // Prefer a city-specific tariff when supplied; otherwise use the nationwide
   // baseline. This lets every Russian region accept quotes before local tariffs
   // are individually configured, without silently borrowing another city's rates.
@@ -302,10 +321,10 @@ Deno.serve(async req=>{
     return nearest && nearest.distance<=Number(nearest.city.radius_km) ? nearest.city : null;
   };
   if (cityPoints.length) {
-    const { data: cities, error: cityError } = await db.from("service_cities")
-      .select("city_id,latitude,longitude,radius_km").eq("is_active", true);
-    if (cityError) throw cityError;
-    knownCities=cities||[];
+    const cityResult=webFastPath?await webCitiesPromise!:await db.from("service_cities")
+      .select("city_id,latitude,longitude,radius_km").eq("is_active",true);
+    if(cityResult.error)throw cityResult.error;
+    knownCities=cityResult.data||[];
     originCityId=nearestCity(cityPoints[0])?.city_id ?? null;
     destinationCityId=nearestCity(cityPoints[cityPoints.length-1])?.city_id ?? null;
     if (originCityId) pricingCity=originCityId;
@@ -321,7 +340,7 @@ Deno.serve(async req=>{
   if(!t)return json({error:"Тариф пока не настроен для этого региона."},404);
   const isNationalDefault=pricingCity==="russia_default";
   if(points.length<2||!points.every((p:any)=>Number.isFinite(Number(p.latitude))&&Number.isFinite(Number(p.longitude))))return json({error:"Сначала построй маршрут на карте."},400);
-  const route=await getRoadRoute(points);
+  const route=webFastPath?await webRoutePromise!:await getRoadRoute(points);
   const routeKm=route.distance/1000,routeMin=route.duration/60,start=points[0],end=points[points.length-1];
   // Avoid city-specific coordinate polygons. Until a proper city-boundary dataset
   // is configured, apply the intercity rate band to long routes (>35 km).
@@ -360,12 +379,14 @@ Deno.serve(async req=>{
 
   // Count fresh online drivers within 10 km of pickup. Frozen or occupied
   // drivers are excluded so the scarcity coefficient reflects dispatch capacity.
-  const [presenceResult, locationsResult, frozenResult, activeOrdersResult] = await Promise.all([
-    db.from("driver_presence").select("driver_id").eq("is_online", true).gte("updated_at", new Date(Date.now()-90000).toISOString()),
-    db.from("driver_locations").select("driver_id,latitude,longitude,updated_at").gte("updated_at", new Date(Date.now()-90000).toISOString()),
-    db.from("driver_freezes").select("driver_id").is("lifted_at", null).gt("expires_at", new Date().toISOString()),
-    db.from("orders").select("driver_id").in("status", ["accepted","arrived","in_progress"]).not("driver_id","is",null)
-  ]);
+  const [presenceResult, locationsResult, frozenResult, activeOrdersResult] = webFastPath
+    ? await webAvailabilityPromise!
+    : await Promise.all([
+      db.from("driver_presence").select("driver_id").eq("is_online", true).gte("updated_at", new Date(Date.now()-90000).toISOString()),
+      db.from("driver_locations").select("driver_id,latitude,longitude,updated_at").gte("updated_at", new Date(Date.now()-90000).toISOString()),
+      db.from("driver_freezes").select("driver_id").is("lifted_at", null).gt("expires_at", new Date().toISOString()),
+      db.from("orders").select("driver_id").in("status", ["accepted","arrived","in_progress"]).not("driver_id","is",null)
+    ]);
   if (presenceResult.error) throw presenceResult.error;
   if (locationsResult.error) throw locationsResult.error;
   if (frozenResult.error) throw frozenResult.error;
