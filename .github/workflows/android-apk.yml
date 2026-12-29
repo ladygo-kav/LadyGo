@@ -264,6 +264,29 @@ jobs:
           sha256sum "$APK"
           echo "APK matches the previous working signing identity."
 
+      - name: Launch signed LadyGo APK on Android 15 emulator
+        uses: ReactiveCircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: Pixel 6
+          cores: 2
+          ram-size: 2048M
+          emulator-boot-timeout: 360
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash scripts/ladygo-android-emulator-smoke.sh
+
+      - name: Upload Android emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: LadyGo-Android-emulator-${{ github.run_number }}
+          path: artifacts/ladygo-android-emulator/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Rename APK to versioned filename
         id: apk_file
         run: |
