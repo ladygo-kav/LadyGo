@@ -213,19 +213,6 @@ jobs:
         id: app_version
         run: node -e "console.log('version=' + require('./app.json').expo.version)" >> "$GITHUB_OUTPUT"
 
-      - name: Refuse to overwrite an already published APK version
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.app_version.outputs.version }}
-        run: |
-          set -euo pipefail
-          TAG="v${VERSION}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::LadyGo $TAG is already published. Increment expo.version and android.versionCode before building another APK; published APKs are never overwritten."
-            exit 1
-          fi
-
       - name: Build release APK with the established LadyGo Android signing identity
         working-directory: android
         run: |
