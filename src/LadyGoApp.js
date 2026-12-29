@@ -3747,7 +3747,25 @@ export default function LadyGoApp() {
         // Complete profile bootstrap in the same login/register action instead
         // of depending solely on the asynchronous auth-state callback.
         setSession(authData.session);
-        await loadProfile(authData.session.user);
+        try {
+          await loadProfile(authData.session.user);
+        } catch (profileError) {
+          // A valid Auth session must not be reported as a failed login just
+          // because the profile API is temporarily slow or unreachable on
+          // Android. Start with a least-privileged passenger profile and let
+          // the existing profile/realtime refresh restore the server role.
+          const user = authData.session.user;
+          const safeProfile = {
+            id: user.id,
+            email: user.email || '',
+            phone: user.user_metadata?.phone || '+7' + phoneDigits,
+            role: 'passenger'
+          };
+          profileRef.current = safeProfile;
+          setProfile(safeProfile);
+          setProfileLoadError('');
+          console.warn('LadyGo login succeeded; profile bootstrap deferred:', profileError?.message || profileError);
+        }
       }
       if (!register && authData?.session?.user?.id) {
         // Login is already successful. Record current consent in the background;
