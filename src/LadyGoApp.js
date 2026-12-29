@@ -4882,7 +4882,7 @@ export default function LadyGoApp() {
     </KeyboardAvoidingView>
   </SafeAreaView>;
 
-  if (searchField) return <SafeAreaView style={st.searchScreen}>
+  const searchOverlay = searchField ? <SafeAreaView style={[st.searchScreen, StyleSheet.absoluteFillObject, { zIndex: 1000, elevation: 1000 }]}>
     <View style={st.searchTop}>
       <TouchableOpacity onPress={() => { setSearchField(''); setSuggestions([]); Keyboard.dismiss(); }} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
       <View style={st.searchInputShell}>
@@ -4905,12 +4905,12 @@ export default function LadyGoApp() {
         <Text style={st.sectionTitle}>Избранные адреса</Text>
         {savedPlaces.map(place => <View key={place.id} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
           <TouchableOpacity onPress={() => chooseSavedPlace(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
-            <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{place.label}</Text>
-            <Text style={{ color: P.muted, fontSize: 11, marginTop: 3 }}>{place.address}</Text>
+            <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{String(place.label || 'Сохранённый адрес')}</Text>
+            <Text style={{ color: P.muted, fontSize: 11, marginTop: 3 }}>{String(place.address || '')}</Text>
           </TouchableOpacity>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
             <TextInput
-              value={savedPlaceDrafts[place.id] ?? place.label}
+              value={String(savedPlaceDrafts?.[place.id] ?? place.label ?? '')}
               onChangeText={value => setSavedPlaceDrafts(current => ({ ...current, [place.id]: value }))}
               placeholder="Название адреса"
               maxLength={40}
@@ -4926,14 +4926,14 @@ export default function LadyGoApp() {
         </View>)}
       </View>}
       {(Array.isArray(suggestions) ? suggestions : []).map((item, index) => item ? <TouchableOpacity key={String(item.id || item.uri || item.label || item.title || 'address-' + index)} style={st.suggestion} onPress={() => chooseSuggestion(item)}>
-        <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{item.label}</Text><Text style={st.suggestionSub}>{item.detail || 'Уточните город'}</Text></View>
+        <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{String(item.label || item.name || item.title || 'Адрес')}</Text><Text style={st.suggestionSub}>{String(item.detail || 'Уточните город')}</Text></View>
       </TouchableOpacity> : null)}
       {!searching && query.length > 1 && (!Array.isArray(suggestions) || suggestions.length === 0) && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
         <Text style={st.empty}>{addressSearchError || 'Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.'}</Text>
         {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
       </View>}
     </ScrollView>
-  </SafeAreaView>;
+  </SafeAreaView> : null;
 
   return <SafeAreaView style={st.screen}>
     {profile?.role === 'driver' && driverOnline && incomingOffer?.offer_id && incomingOffer?.offer_expires_at
@@ -5780,7 +5780,8 @@ export default function LadyGoApp() {
         </TouchableOpacity>
       </View>
     </View>}
-  </SafeAreaView>;
+      {searchOverlay}
+</SafeAreaView>;
 }
 
 const IS_NARROW_SCREEN = Dimensions.get('window').width < 370;
