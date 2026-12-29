@@ -145,6 +145,11 @@ const YANDEX_PROXY_BASES = [
   'https://ladygo-api.nasral08-16.workers.dev/yandex',
   'https://ladygo-kav.ru/api/yandex'
 ];
+const YANDEX_PROXY_ROUTE_TIMEOUT_MS = 1800;
+const YANDEX_PROXY_TOTAL_TIMEOUT_MS = 5600;
+const YANDEX_PROXY_COOLDOWN_MS = 60000;
+const failedYandexProxyRoutes = new Map();
+let preferredYandexProxyBase = YANDEX_PROXY_BASES[0];
 
 async function requestYandexProxy(path, params) {
   const query = new URLSearchParams();
@@ -158,10 +163,25 @@ async function requestYandexProxy(path, params) {
 
   const request = (async () => {
     let lastError = null;
-    for (const base of YANDEX_PROXY_BASES) {
+    const now = Date.now();
+    const routes = [...new Set([preferredYandexProxyBase, ...YANDEX_PROXY_BASES])];
+    const availableRoutes = routes.filter(base => (failedYandexProxyRoutes.get(base) || 0) <= now);
+    // Keep requests bounded. A slow Yandex gateway must not make every
+    // suggestion wait through all five host timeouts.
+    const selectedRoutes = availableRoutes.length
+      ? availableRoutes
+      : [preferredYandexProxyBase || YANDEX_PROXY_BASES[0]];
+    const deadline = now + YANDEX_PROXY_TOTAL_TIMEOUT_MS;
+
+    for (const base of selectedRoutes) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
       const url = base + path + '?' + query.toString();
       const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 2800);
+      const timeoutId = window.setTimeout(
+        () => controller.abort(),
+        Math.max(100, Math.min(YANDEX_PROXY_ROUTE_TIMEOUT_MS, remaining))
+      );
       try {
         const response = await fetch(url, {
           method: 'GET',
@@ -181,8 +201,11 @@ async function requestYandexProxy(path, params) {
           error.code = payload?.code || payload?.error;
           lastError = error;
           if ([400, 401, 405, 410].includes(response.status)) throw error;
+          failedYandexProxyRoutes.set(base, Date.now() + YANDEX_PROXY_COOLDOWN_MS);
           continue;
         }
+        failedYandexProxyRoutes.delete(base);
+        preferredYandexProxyBase = base;
         yandexResponseCache.set(cacheKey, { payload, expiresAt: Date.now() + YANDEX_CACHE_TTL_MS });
         if (yandexResponseCache.size > 120) {
           const firstKey = yandexResponseCache.keys().next().value;
@@ -191,13 +214,17 @@ async function requestYandexProxy(path, params) {
         return payload;
       } catch (error) {
         lastError = error?.name === 'AbortError'
-          ? new Error('Сервис Яндекс Адресов не ответил за 6,5 секунды.')
+          ? new Error('Маршрут Яндекс Адресов не ответил за 1,8 секунды.')
           : error;
+        failedYandexProxyRoutes.set(base, Date.now() + YANDEX_PROXY_COOLDOWN_MS);
         console.warn('LadyGo Yandex proxy route failed:', base, lastError?.message || lastError);
         if ([400, 401, 405, 410].includes(Number(error?.status))) throw error;
       } finally {
         window.clearTimeout(timeoutId);
       }
+    }
+    if (Date.now() >= deadline) {
+      throw new Error('Сервис Яндекс Адресов не ответил за 5,6 секунды.');
     }
     throw lastError || new Error('Все серверы поиска адресов временно недоступны');
   })();
