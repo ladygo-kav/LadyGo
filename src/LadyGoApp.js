@@ -3732,6 +3732,32 @@ export default function LadyGoApp() {
 
   const locate = async ({ silent = false } = {}) => {
     const requestId = ++pickupGeocodeRequest.current;
+    const isValidPosition = position => {
+      const coords = position?.coords;
+      const latitude = Number(coords?.latitude);
+      const longitude = Number(coords?.longitude);
+      const accuracy = Number(coords?.accuracy);
+      const age = Date.now() - Number(position?.timestamp || 0);
+      return Number.isFinite(latitude) && Number.isFinite(longitude)
+        && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180
+        && age >= 0 && age <= 180000
+        && (!Number.isFinite(accuracy) || accuracy <= 1000);
+    };
+    const applyPosition = async position => {
+      if (!isValidPosition(position) || requestId !== pickupGeocodeRequest.current) return null;
+      const point = {
+        latitude: Number(position.coords.latitude),
+        longitude: Number(position.coords.longitude)
+      };
+      setPickup(point);
+      setPickupText('Определяем адрес…');
+      const resolvedAddress = await reverseGeocodeAddress(point);
+      if (requestId === pickupGeocodeRequest.current) {
+        setPickupText(resolvedAddress || 'Адрес не найден — уточните точку на карте');
+      }
+      return point;
+    };
+
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') {
@@ -3742,57 +3768,59 @@ export default function LadyGoApp() {
         return null;
       }
 
-      let pos = null;
-      let highAccuracyError = null;
+      // Reuse a recent GPS fix immediately instead of waiting 12–20 sec for
+      // the high-accuracy provider before showing the pickup address.
+      let cached = null;
       try {
-        pos = await withLocationTimeout(
-          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: true }),
-          'GPS high-accuracy position timeout',
-          12000
+        cached = await Location.getLastKnownPositionAsync({ maxAge: 180000, requiredAccuracy: 1000 });
+      } catch (cachedError) {
+        console.warn('LadyGo cached GPS unavailable:', cachedError?.message || cachedError);
+      }
+      if (isValidPosition(cached)) {
+        const initialPoint = await applyPosition(cached);
+        // Refresh in the background while the cached point is already usable.
+        void (async () => {
+          try {
+            const fresh = await withLocationTimeout(
+              Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: true }),
+              'GPS balanced position timeout',
+              8000
+            );
+            if (!isValidPosition(fresh) || requestId !== pickupGeocodeRequest.current) return;
+            const moved = distanceBetweenCoordinatesKm(initialPoint, fresh.coords);
+            const oldAccuracy = Number(cached?.coords?.accuracy);
+            const newAccuracy = Number(fresh?.coords?.accuracy);
+            if (moved >= 0.025 || (Number.isFinite(newAccuracy) && (!Number.isFinite(oldAccuracy) || newAccuracy + 15 < oldAccuracy))) {
+              await applyPosition(fresh);
+            }
+          } catch (gpsError) {
+            console.warn('LadyGo background GPS refresh unavailable; keeping recent fix:', gpsError?.message || gpsError);
+          }
+        })();
+        return initialPoint;
+      }
+
+      // Balanced GPS normally fixes much faster indoors; request high accuracy
+      // only if it cannot produce a usable fix.
+      let position = null;
+      try {
+        position = await withLocationTimeout(
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: true }),
+          'GPS balanced position timeout',
+          8000
         );
       } catch (gpsError) {
-        highAccuracyError = gpsError;
-        console.warn('LadyGo high-accuracy GPS timed out; trying balanced accuracy:', gpsError?.message || gpsError);
+        console.warn('LadyGo balanced GPS timed out; trying high accuracy:', gpsError?.message || gpsError);
       }
-      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
-        try {
-          pos = await withLocationTimeout(
-            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced, mayShowUserSettingsDialog: true }),
-            'GPS balanced position timeout',
-            8000
-          );
-        } catch (balancedError) {
-          console.warn('LadyGo balanced GPS timed out; checking recent location:', balancedError?.message || balancedError);
-        }
+      if (!isValidPosition(position)) {
+        position = await withLocationTimeout(
+          Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High, mayShowUserSettingsDialog: true }),
+          'GPS high-accuracy position timeout',
+          10000
+        );
       }
-      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
-        try {
-          const cached = await Location.getLastKnownPositionAsync({ maxAge: 180000, requiredAccuracy: 1000 });
-          const age = Date.now() - Number(cached?.timestamp || 0);
-          const accuracy = Number(cached?.coords?.accuracy);
-          if (cached?.coords && age >= 0 && age <= 180000
-            && Number.isFinite(cached.coords.latitude) && Number.isFinite(cached.coords.longitude)
-            && (!Number.isFinite(accuracy) || accuracy <= 1000)) pos = cached;
-        } catch (cachedError) {
-          console.warn('LadyGo cached GPS unavailable:', cachedError?.message || cachedError);
-        }
-      }
-      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
-        throw highAccuracyError || new Error('GPS did not return valid coordinates');
-      }
-      if (!pos?.coords || !Number.isFinite(pos.coords.latitude) || !Number.isFinite(pos.coords.longitude)) {
-        throw new Error('GPS returned invalid coordinates');
-      }
-      const point = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-      if (requestId !== pickupGeocodeRequest.current) return null;
-      setPickup(point);
-      setPickupText('Определяем адрес…');
-
-      const resolvedAddress = await reverseGeocodeAddress(point);
-      if (requestId === pickupGeocodeRequest.current) {
-        setPickupText(resolvedAddress || 'Адрес не найден — уточните точку на карте');
-      }
-      return point;
+      if (!isValidPosition(position)) throw new Error('GPS did not return valid coordinates');
+      return await applyPosition(position);
     } catch (error) {
       if (requestId === pickupGeocodeRequest.current) {
         setPickupText('Адрес не определён — выберите точку на карте');
@@ -3802,7 +3830,6 @@ export default function LadyGoApp() {
       return null;
     }
   };
-
   useEffect(() => {
     if (!session?.user?.id || autoLocateStarted.current) return;
     autoLocateStarted.current = true;
