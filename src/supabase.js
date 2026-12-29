@@ -132,10 +132,16 @@ const fetchWithTimeout = async (input, init = {}) => {
       // Inspect safe reads as well as Auth exchanges and fail over before the
       // Supabase SDK tries to parse the gateway page as JSON.
       let htmlBodyResponse = false;
-      if (isAuthExchange || isSafeRead) {
+      // Supabase JSON reads can contain large order/admin datasets. Reading a
+      // cloned copy of every response before returning it doubled download and
+      // parse work on the hot path. Inspect only ambiguous/HTML content types;
+      // ordinary application/json responses are already unambiguous.
+      const needsBodyInspection = isAuthExchange
+        || (isSafeRead && (!responseContentType || responseContentType.includes('text/html') || responseContentType.includes('text/plain')));
+      if (needsBodyInspection) {
         try {
           const preview = (await response.clone().text()).slice(0, 512);
-          htmlBodyResponse = /^\s*<(?:!doctype\s+html|html|head|body)\b/i.test(preview);
+          htmlBodyResponse = /^\\s*<(?:!doctype\\s+html|html|head|body)\\b/i.test(preview);
         } catch (_) {}
       }
       const gatewayHtmlResponse = (isAuthExchange || isSafeRead)
