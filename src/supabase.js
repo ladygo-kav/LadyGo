@@ -38,7 +38,7 @@ const SAFE_READ_RPC_NAMES = new Set([
   'ladygo_get_passenger_trip_driver_contacts'
 ]);
 const SAFE_READ_FUNCTION_ACTIONS = new Map([
-  ['pricing-service', new Set(['quote', 'route'])]
+  ['pricing-service', new Set(['route'])]
 ]);
 
 const SUPABASE_FAILED_ROUTE_COOLDOWN_MS = 60000;
