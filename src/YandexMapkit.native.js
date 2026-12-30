@@ -6,10 +6,11 @@ import {
 } from 'expo-yandex-mapkit';
 
 const YANDEX_PROXY_BASES = [
+  'https://ladygo-kav.ru/api/yandex',
   'https://ladygo-edge-router.nasral08-16.workers.dev/api/yandex',
   'https://ladygo-api.nasral08-16.workers.dev/yandex'
 ];
-const YANDEX_REQUEST_TIMEOUT_MS = 4000;
+const YANDEX_REQUEST_TIMEOUT_MS = 2800;
 const YANDEX_TOTAL_TIMEOUT_MS = 8500;
 const YANDEX_CACHE_TTL_MS = 45_000;
 const yandexResponseCache = new Map();
@@ -121,7 +122,7 @@ async function requestYandexProxy(path, params, externalSignal = null) {
         const message = payload?.message || payload?.error || ('HTTP ' + response.status);
         lastError = new Error('LadyGo Yandex ' + path + ': ' + message);
         lastError.status = response.status;
-        if (![404, 408, 429, 500, 502, 503, 504, 520, 522, 523, 524].includes(response.status)) {
+        if (![403, 404, 408, 429, 500, 502, 503, 504, 520, 522, 523, 524].includes(response.status)) {
           throw lastError;
         }
         continue;
