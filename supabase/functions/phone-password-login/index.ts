@@ -156,11 +156,18 @@ Deno.serve(async (req: Request) => {
     const attemptedUserIds = new Set<string>();
     let lastAuthFailure: { status: number; code: string } | null = null;
 
-    for (const profile of matchingProfiles) {
-      const { data: userResult, error: userError } = await service.auth.admin.getUserById(String(profile.id));
-      if (userError || !userResult?.user) continue;
+    // Resolve profile-to-Auth links concurrently. The old sequential loop made
+    // every duplicate/legacy phone profile add another network round trip.
+    const resolvedProfileUsers = await Promise.all(
+      matchingProfiles.map(async (profile: any) => {
+        const { data, error } = await service.auth.admin.getUserById(String(profile.id));
+        return error || !data?.user ? null : { profile, user: data.user };
+      }),
+    );
 
-      const user = userResult.user;
+    for (const resolved of resolvedProfileUsers) {
+      if (!resolved) continue;
+      const { profile, user } = resolved;
       attemptedUserIds.add(String(user.id));
       const authPhone = normalizeRussianPhone(user.phone);
       const syntheticPhoneMatch = String(user.email || "").match(/^phone-(\d{10})@auth\.ladygo\.app$/i);
