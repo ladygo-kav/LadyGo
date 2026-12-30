@@ -999,12 +999,12 @@ async function findAddresses(query, contextPoint, signal = null) {
   // Only broaden to unqualified/global results when local KMV queries did not
   // return anything. This prevents Orel/Kirov/Vologda matches from occupying
   // the first screen while a nearby address exists around the pickup point.
-  if (!found.size && fallbackVariants.length) await runGeocoderVariants(fallbackVariants);
+  if (!found.size && fallbackVariants.length && !poiCanonical) await runGeocoderVariants(fallbackVariants);
   if (signal?.aborted) return [];
 
   // Geosuggest improves typing UX but is never allowed to block direct
   // geocoding or make a valid address disappear when its optional key fails.
-  if (!found.size) {
+  if (!found.size && !poiCanonical) {
     for (const searchText of variants.slice(0, 3)) {
       try {
         const suggestions = await withLocationTimeout(
