@@ -3858,7 +3858,7 @@ export default function LadyGoApp() {
         });
         if (result.error) {
           const signupFailure = String(result.error.message || result.error).toLowerCase();
-          if (/user already registered|already been registered|email.*already exists|email.*already registered/.test(signupFailure)) {
+          if (/user already registered|user_already_exists|already been registered|email.*already exists|email.*already registered/.test(signupFailure)) {
             throw new Error('LADYGO_EMAIL_ALREADY_REGISTERED: Этот email уже зарегистрирован. Выполни вход в существующий аккаунт.');
           }
           if (/database error saving new user|unexpected_failure|duplicate key|23505|phone.*already.*(used|registered)/.test(signupFailure)) {
