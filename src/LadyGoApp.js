@@ -3879,39 +3879,41 @@ export default function LadyGoApp() {
       } else {
         // Resolve every phone-based identity on the server (passenger, driver,
         // admin and legacy accounts); never pin a role to a client-side email.
-        let loginResult = null;
-        let edgeLoginError = null;
-        try {
-          loginResult = await supabase.functions.invoke('phone-password-login', {
-            body: { phone: '+7' + phoneDigits, password }
-          });
-        } catch (invokeError) {
-          edgeLoginError = invokeError;
-        }
-        if (loginResult?.error) edgeLoginError = loginResult.error;
-
-        if (edgeLoginError) {
-          const fetchUnavailable = edgeLoginError?.name === 'FunctionsFetchError'
-            || edgeLoginError?.name === 'FunctionsRelayError'
-            || /network request failed|fetch failed|timed? out|aborterror/i.test(String(edgeLoginError?.message || ''));
-          if (!fetchUnavailable) throw await unwrapAuthFunctionError(edgeLoginError);
-
-          // Edge Function relay can be unreachable on some mobile networks even
-          // while Supabase Auth itself is available. Try the native phone grant
-          // directly so existing phone-based accounts are not locked out.
-          const directPhoneLogin = await supabase.auth.signInWithPassword({
-            phone: '+7' + phoneDigits,
-            password
-          });
-          if (directPhoneLogin.error) {
-            const directStatus = Number(directPhoneLogin.error?.status || 0);
-            if (directStatus === 400 || directStatus === 401) throw directPhoneLogin.error;
-            throw new Error('Не удалось связаться с сервером входа. Проверь подключение и повтори попытку.');
-          }
+        // Prefer Supabase's native phone/password grant. It avoids the
+        // Edge Function relay, which can fail on mobile carrier networks.
+        // Fall back to the server resolver for legacy/synthetic-email accounts.
+        const directPhoneLogin = await supabase.auth.signInWithPassword({
+          phone: '+7' + phoneDigits,
+          password
+        });
+        if (!directPhoneLogin.error && directPhoneLogin.data?.session) {
           authData = directPhoneLogin.data;
         } else {
+          const directError = directPhoneLogin.error;
+          const directStatus = Number(directError?.status || 0);
+          const invalidCredentials = directStatus === 400 || directStatus === 401
+            || /invalid login credentials|invalid_grant|invalid_credentials/i.test(String(directError?.message || ''));
+          if (!invalidCredentials) throw directError || new Error('Сервис входа не вернул сессию.');
+
+          let loginResult = null;
+          let edgeLoginError = null;
+          try {
+            loginResult = await supabase.functions.invoke('phone-password-login', {
+              body: { phone: '+7' + phoneDigits, password }
+            });
+          } catch (invokeError) {
+            edgeLoginError = invokeError;
+          }
+          if (loginResult?.error) edgeLoginError = loginResult.error;
+          if (edgeLoginError) {
+            const fetchUnavailable = edgeLoginError?.name === 'FunctionsFetchError'
+              || edgeLoginError?.name === 'FunctionsRelayError'
+              || /network request failed|fetch failed|timed? out|aborterror/i.test(String(edgeLoginError?.message || ''));
+            if (fetchUnavailable) throw directError;
+            throw await unwrapAuthFunctionError(edgeLoginError);
+          }
           if (!loginResult?.data?.access_token || !loginResult?.data?.refresh_token) {
-            throw new Error('Сервис входа вернул неполный ответ. Повтори попытку.');
+            throw directError || new Error('Сервис входа вернул неполный ответ. Повтори попытку.');
           }
           const restored = await supabase.auth.setSession({
             access_token: loginResult.data.access_token,
