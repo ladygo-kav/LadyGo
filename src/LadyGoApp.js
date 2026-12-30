@@ -1047,6 +1047,129 @@ async function findAddresses(query, contextPoint, signal = null) {
   return results.slice(0, 10);
 }
 
+
+function AddressSearchModal({
+  searchField, pickup, destination, pickupText, destinationText,
+  savedPlaces, savedPlacesLoading, savedPlaceDrafts,
+  onClose, onChooseSuggestion, onChooseSavedPlace,
+  onSavedPlaceDraftChange, onSaveSavedPlaceLabel, onDeleteSavedPlace
+}) {
+  const [query, setQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [addressSearchError, setAddressSearchError] = useState('');
+
+  useEffect(() => {
+    const searchText = String(query || '').replace(/\\s+/g, ' ').trim();
+    if (searchText.length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      setAddressSearchError('');
+      return undefined;
+    }
+    let alive = true;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const contextPoint = searchField === 'pickup'
+      ? (destination || pickup)
+      : (pickup || destination);
+    const timer = setTimeout(async () => {
+      if (!alive || controller?.signal?.aborted) return;
+      setSearching(true);
+      setSuggestions([]);
+      setAddressSearchError('');
+      try {
+        const result = await withLocationTimeout(
+          findAddresses(searchText, contextPoint, controller?.signal || null),
+          'Поиск адреса не ответил за 10 секунд. Проверьте доступность серверов Яндекса и повторите поиск.',
+          10000
+        );
+        if (alive && !controller?.signal?.aborted) {
+          setSuggestions(Array.isArray(result) ? result.filter(Boolean) : []);
+          setAddressSearchError('');
+        }
+      } catch (error) {
+        if (alive && !controller?.signal?.aborted) {
+          console.warn('LadyGo address search failed:', error?.message || error);
+          setSuggestions([]);
+          setAddressSearchError(String(error?.message || 'Не удалось связаться с сервером поиска адресов.'));
+        }
+      } finally {
+        if (alive && !controller?.signal?.aborted) setSearching(false);
+      }
+    }, 500);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      controller?.abort();
+    };
+  }, [query, searchField, pickup?.latitude, pickup?.longitude, destination?.latitude, destination?.longitude]);
+
+  const close = () => {
+    onClose?.();
+    Keyboard.dismiss();
+  };
+
+  return <Modal
+    visible={Boolean(searchField)}
+    animationType="slide"
+    presentationStyle="fullScreen"
+    statusBarTranslucent={false}
+    onRequestClose={close}
+  >
+    <SafeAreaView style={st.searchScreen}>
+      <View style={st.searchTop}>
+        <TouchableOpacity onPress={close} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
+        <View style={st.searchInputShell}>
+          <LineIcon name="search" size={19} color={P.muted}/>
+          <TextInput autoFocus value={query} onChangeText={setQuery}
+            placeholder={searchField === 'pickup' ? 'Откуда поедем?' : String(searchField || '').startsWith('stop:') ? 'Введите промежуточный адрес' : 'Куда поедем?'}
+            style={st.searchInput} autoCorrect={false} returnKeyType="search" maxLength={180}/>
+          {!!query && <TouchableOpacity onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Очистить поиск"><Text style={st.clear}>×</Text></TouchableOpacity>}
+        </View>
+      </View>
+      {(searchField === 'destination' ? pickupText : destinationText) ? <View style={st.searchRouteContext}>
+        <View style={st.searchRouteContextDot}/>
+        <View style={{flex:1,minWidth:0}}>
+          <Text style={st.searchRouteContextLabel}>{searchField === 'destination' ? 'ТОЧКА ПОДАЧИ' : 'ТОЧКА НАЗНАЧЕНИЯ'}</Text>
+          <Text style={st.searchRouteContextAddress} numberOfLines={1}>{searchField === 'destination' ? pickupText : destinationText}</Text>
+        </View>
+      </View> : null}
+      {searching && <View accessibilityRole="status" style={{ marginTop: 16, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, marginHorizontal: 14 }}><ActivityIndicator color={P.green}/><Text style={{ color: P.muted, fontSize: 13, fontWeight: '700' }}>Ищем адрес через Яндекс…</Text></View>}
+      <ScrollView keyboardShouldPersistTaps="handled">
+        {savedPlacesLoading && <ActivityIndicator color={P.green} style={{ marginTop: 12 }}/>}
+        {Array.isArray(savedPlaces) && savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
+          <Text style={st.sectionTitle}>Избранные адреса</Text>
+          {savedPlaces.filter(place => place && place.id).map(place => <View key={String(place.id)} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
+            <TouchableOpacity onPress={() => onChooseSavedPlace?.(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
+              <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{String(place.label || 'Сохранённый адрес')}</Text>
+              <Text style={{ color: P.muted, fontSize: 11, marginTop: 3 }}>{String(place.address || '')}</Text>
+            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <TextInput value={String(savedPlaceDrafts?.[place.id] ?? place.label ?? '')}
+                onChangeText={value => onSavedPlaceDraftChange?.(place.id, value)}
+                placeholder="Название адреса" maxLength={40}
+                style={{ flex: 1, minHeight: 48, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.line, color: P.ink, fontSize: 12 }}/>
+              <TouchableOpacity onPress={() => onSaveSavedPlaceLabel?.(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
+                <Text style={{ color: P.green, fontWeight: '900', fontSize: 11 }}>Сохранить</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => onDeleteSavedPlace?.(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 5 }}>
+                <Text style={{ color: P.muted, fontWeight: '800', fontSize: 11 }}>Удалить</Text>
+              </TouchableOpacity>
+            </View>
+          </View>)}
+        </View>}
+        {(Array.isArray(suggestions) ? suggestions : []).map((item, index) => item ? <TouchableOpacity key={String(item.id || item.uri || item.label || item.title || 'address-' + index)} style={st.suggestion} onPress={() => onChooseSuggestion?.(item)}>
+          <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{String(item.label || item.name || item.title || 'Адрес')}</Text><Text style={st.suggestionSub}>{String(item.detail || 'Уточните город')}</Text></View>
+        </TouchableOpacity> : null)}
+        {!searching && query.length > 1 && (!Array.isArray(suggestions) || suggestions.length === 0) && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
+          <Text style={st.empty}>{addressSearchError || 'Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.'}</Text>
+          {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
+        </View>}
+      </ScrollView>
+    </SafeAreaView>
+  </Modal>;
+}
+
 class StatusScreenBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -1389,10 +1512,6 @@ export default function LadyGoApp() {
   const [destinationStops, setDestinationStops] = useState([]);
   const [pickingDestination, setPickingDestination] = useState(false);
   const [searchField, setSearchField] = useState('');
-  const [query, setQuery] = useState('');
-  const [suggestions, setSuggestions] = useState([]);
-  const [searching, setSearching] = useState(false);
-  const [addressSearchError, setAddressSearchError] = useState('');
   const [savedPlaces, setSavedPlaces] = useState([]);
   const [savedPlacesLoading, setSavedPlacesLoading] = useState(false);
   const [savedPlaceDrafts, setSavedPlaceDrafts] = useState({});
@@ -2068,8 +2187,6 @@ export default function LadyGoApp() {
       // Сначала закрываем экран поиска адреса.
       if (searchField) {
         setSearchField('');
-        setSuggestions([]);
-        setQuery('');
         Keyboard.dismiss();
         return true;
       }
@@ -2680,52 +2797,7 @@ export default function LadyGoApp() {
     setNotifications(current => current.map(item => item.read_at ? item : { ...item, read_at: readAt }));
   }, [session?.user?.id]);
 
-  useEffect(() => {
-    const searchText = String(query || '').trim();
-    if (searchText.length < 2) {
-      setSuggestions([]);
-      setSearching(false);
-      setAddressSearchError('');
-      return;
-    }
-    let alive = true;
-    const searchController = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const contextPoint = searchField === 'pickup'
-      ? (destination || pickup)
-      : (pickup || destination);
-    const timer = setTimeout(async () => {
-      if (!alive) return;
-      setSearching(true);
-      setSuggestions([]);
-      setAddressSearchError('');
-      try {
-        const result = await withLocationTimeout(
-          findAddresses(searchText, contextPoint, searchController?.signal || null),
-          'Поиск адреса не ответил за 10 секунд. Проверьте доступность серверов Яндекса и повторите поиск.',
-          10000
-        );
-        if (alive) {
-          setSuggestions(result);
-          setAddressSearchError('');
-        }
-      } catch (error) {
-        if (!searchController?.signal?.aborted) {
-          console.warn('LadyGo address search failed:', error?.message || error);
-        }
-        if (alive && !searchController?.signal?.aborted) {
-          setSuggestions([]);
-          setAddressSearchError(String(error?.message || 'Не удалось связаться с сервером поиска адресов.'));
-        }
-      } finally {
-        if (alive) setSearching(false);
-      }
-    }, 450);
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-      searchController?.abort();
-    };
-  }, [query, searchField, pickup?.latitude, pickup?.longitude, destination?.latitude, destination?.longitude]);
+
 
   const refreshVerifiedAdminProfile = useCallback(async (requireSuperAdmin = false) => {
     const expectedUserId = session?.user?.id;
@@ -4128,7 +4200,7 @@ export default function LadyGoApp() {
         setDestinationStops(current => (Array.isArray(current) ? current : []).map((stop, index) => index === stopIndex ? { point, address: addressLabel || primary } : stop));
       }
     } else { setDestination(point); setDestinationText(addressLabel || primary); }
-    setSuggestions([]); setSearchField(''); setQuery(''); Keyboard.dismiss();
+    setSearchField(''); Keyboard.dismiss();
   };
 
   const chooseSavedPlace = place => {
@@ -4911,73 +4983,24 @@ export default function LadyGoApp() {
     </KeyboardAvoidingView>
   </SafeAreaView>;
 
-  const closeAddressSearch = () => {
-    setSearchField('');
-    setSuggestions([]);
-    setQuery('');
-    setAddressSearchError('');
-    Keyboard.dismiss();
-  };
-  const searchOverlay = searchField ? <Modal
-    visible={Boolean(searchField)}
-    animationType="slide"
-    presentationStyle="fullScreen"
-    statusBarTranslucent={false}
-    onRequestClose={closeAddressSearch}
-  >
-    <SafeAreaView style={st.searchScreen}>
-    <View style={st.searchTop}>
-      <TouchableOpacity onPress={closeAddressSearch} accessibilityRole="button" accessibilityLabel="Назад к заказу"><Text style={st.back}>‹</Text></TouchableOpacity>
-      <View style={st.searchInputShell}>
-        <LineIcon name="search" size={19} color={P.muted}/>
-        <TextInput autoFocus value={query} onChangeText={setQuery} placeholder={searchField === 'pickup' ? 'Откуда поедем?' : String(searchField || '').startsWith('stop:') ? 'Введите промежуточный адрес' : 'Куда поедем?'} style={st.searchInput}/>
-        {!!query && <TouchableOpacity onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Очистить поиск"><Text style={st.clear}>×</Text></TouchableOpacity>}
-      </View>
-    </View>
-    {(searchField === 'destination' ? pickupText : destinationText) ? <View style={st.searchRouteContext}>
-      <View style={st.searchRouteContextDot}/>
-      <View style={{flex:1,minWidth:0}}>
-        <Text style={st.searchRouteContextLabel}>{searchField === 'destination' ? 'ТОЧКА ПОДАЧИ' : 'ТОЧКА НАЗНАЧЕНИЯ'}</Text>
-        <Text style={st.searchRouteContextAddress} numberOfLines={1}>{searchField === 'destination' ? pickupText : destinationText}</Text>
-      </View>
-    </View> : null}
-    {searching && <View accessibilityRole="status" style={{ marginTop: 16, minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, marginHorizontal: 14 }}><ActivityIndicator color={P.green}/><Text style={{ color: P.muted, fontSize: 13, fontWeight: '700' }}>Ищем адрес через Яндекс…</Text></View>}}
-    <ScrollView keyboardShouldPersistTaps="handled">
-      {savedPlacesLoading && <ActivityIndicator color={P.green} style={{ marginTop: 12 }}/>}
-      {Array.isArray(savedPlaces) && savedPlaces.length > 0 && <View style={{ padding: 14, gap: 10 }}>
-        <Text style={st.sectionTitle}>Избранные адреса</Text>
-        {savedPlaces.filter(place => place && place.id).map(place => <View key={String(place.id)} style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: P.line, borderRadius: 14, padding: 11, gap: 8 }}>
-          <TouchableOpacity onPress={() => chooseSavedPlace(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
-            <Text style={{ color: P.ink, fontWeight: '900', fontSize: 13 }}>{String(place.label || 'Сохранённый адрес')}</Text>
-            <Text style={{ color: P.muted, fontSize: 11, marginTop: 3 }}>{String(place.address || '')}</Text>
-          </TouchableOpacity>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-            <TextInput
-              value={String(savedPlaceDrafts?.[place.id] ?? place.label ?? '')}
-              onChangeText={value => setSavedPlaceDrafts(current => ({ ...current, [place.id]: value }))}
-              placeholder="Название адреса"
-              maxLength={40}
-              style={{ flex: 1, minHeight: 48, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: P.line, color: P.ink, fontSize: 12 }}
-            />
-            <TouchableOpacity onPress={() => saveSavedPlaceLabel(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 8 }}>
-              <Text style={{ color: P.green, fontWeight: '900', fontSize: 11 }}>Сохранить</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => deleteSavedPlace(place)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 5 }}>
-              <Text style={{ color: P.muted, fontWeight: '800', fontSize: 11 }}>Удалить</Text>
-            </TouchableOpacity>
-          </View>
-        </View>)}
-      </View>}
-      {(Array.isArray(suggestions) ? suggestions : []).map((item, index) => item ? <TouchableOpacity key={String(item.id || item.uri || item.label || item.title || 'address-' + index)} style={st.suggestion} onPress={() => chooseSuggestion(item)}>
-        <View style={st.suggestionIcon}><LineIcon name="pin" size={19}/></View><View style={{ flex: 1 }}><Text style={st.suggestionTitle}>{String(item.label || item.name || item.title || 'Адрес')}</Text><Text style={st.suggestionSub}>{String(item.detail || 'Уточните город')}</Text></View>
-      </TouchableOpacity> : null)}
-      {!searching && query.length > 1 && (!Array.isArray(suggestions) || suggestions.length === 0) && <View style={{paddingHorizontal:22,paddingVertical:18,gap:8}}>
-        <Text style={st.empty}>{addressSearchError || 'Не получилось найти адрес. Проверь написание или попробуй указать улицу и номер дома.'}</Text>
-        {!addressSearchError && <Text style={{color:P.muted,fontSize:12,lineHeight:18,textAlign:'center'}}>Поиск адресов выполняется через Яндекс Геокодер. Даже поиск названия города требует активированного продукта «Геокодер» для ключа сайта.</Text>}
-      </View>}
-    </ScrollView>
-    </SafeAreaView>
-  </Modal> : null;
+  const searchOverlay = searchField ? <AddressSearchModal
+    key={searchField}
+    searchField={searchField}
+    pickup={pickup}
+    destination={destination}
+    pickupText={pickupText}
+    destinationText={destinationText}
+    savedPlaces={savedPlaces}
+    savedPlacesLoading={savedPlacesLoading}
+    savedPlaceDrafts={savedPlaceDrafts}
+    onClose={() => setSearchField('')}
+    onChooseSuggestion={chooseSuggestion}
+    onChooseSavedPlace={chooseSavedPlace}
+    onSavedPlaceDraftChange={(id, value) => setSavedPlaceDrafts(current => ({ ...current, [id]: value }))}
+    onSaveSavedPlaceLabel={saveSavedPlaceLabel}
+    onDeleteSavedPlace={deleteSavedPlace}
+  /> : null;
+
 
   return <SafeAreaView style={st.screen}>
     {profile?.role === 'driver' && driverOnline && incomingOffer?.offer_id && incomingOffer?.offer_expires_at
@@ -5020,7 +5043,7 @@ export default function LadyGoApp() {
               <View style={{width:10,height:10,borderRadius:5,borderWidth:2,borderColor:P.green,backgroundColor:'#FFFFFF'}}/>
               <View style={{width:2,height:24,backgroundColor:'#C8D9CD'}}/>
             </View>
-            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('pickup');setQuery('');}} style={{flex:1,minHeight:58,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
+            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('pickup');}} style={{flex:1,minHeight:58,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
               <Text style={{color:P.muted,fontSize:10,fontWeight:'800',letterSpacing:0.7}}>ОТКУДА</Text>
               <Text numberOfLines={1} style={{color:pickupText?P.ink:'#9AA59D',fontSize:15,fontWeight:'700',marginTop:4}}>{pickupText||'Укажите адрес подачи'}</Text>
             </TouchableOpacity>
@@ -5032,7 +5055,7 @@ export default function LadyGoApp() {
             <View style={{width:25,alignItems:'center'}}>
               <View style={{width:10,height:10,borderRadius:2,backgroundColor:P.green}}/>
             </View>
-            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('destination');setQuery('');}} style={{flex:1,minHeight:58,justifyContent:'center'}}>
+            <TouchableOpacity activeOpacity={0.75} onPress={() => {setSearchField('destination');}} style={{flex:1,minHeight:58,justifyContent:'center'}}>
               <Text style={{color:P.muted,fontSize:10,fontWeight:'800',letterSpacing:0.7}}>КУДА</Text>
               <Text numberOfLines={1} style={{color:destinationText?P.ink:'#9AA59D',fontSize:15,fontWeight:'700',marginTop:4}}>{destinationText||'Куда поедем?'}</Text>
             </TouchableOpacity>
@@ -5042,13 +5065,13 @@ export default function LadyGoApp() {
           </View>
           {destinationStops.map((stop,index)=><View key={'destination-stop-'+index} style={{flexDirection:'row',alignItems:'center',gap:9,paddingLeft:35}}>
             <View style={{width:9,height:9,borderRadius:5,backgroundColor:'#E39A35'}}/>
-            <TouchableOpacity onPress={()=>{setSearchField('stop:'+index);setQuery('');}} style={{flex:1,minHeight:43,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
+            <TouchableOpacity onPress={()=>{setSearchField('stop:'+index);}} style={{flex:1,minHeight:43,justifyContent:'center',borderBottomWidth:1,borderBottomColor:'#EEF2EF'}}>
               <Text style={{color:P.muted,fontSize:10,fontWeight:'800'}}>ТОЧКА МАРШРУТА {index+2}</Text>
               <Text numberOfLines={1} style={{color:P.ink,fontSize:13,fontWeight:'700',marginTop:3}}>{stop.address || 'Выберите адрес'}</Text>
             </TouchableOpacity>
             <TouchableOpacity onPress={()=>setDestinationStops(current=>current.filter((_,i)=>i!==index))} style={{padding:8}}><Text style={{color:'#D65B43',fontSize:20,fontWeight:'800'}}>×</Text></TouchableOpacity>
           </View>)}
-          {destinationStops.length<4 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Добавить точку маршрута" onPress={()=>{setDestinationStops(current=>[...current,{point:null,address:''}]);setSearchField('stop:'+destinationStops.length);setQuery('');}} style={{alignSelf:'flex-start',marginLeft:35,paddingVertical:9,paddingHorizontal:12,borderRadius:11,backgroundColor:'#EFF6F0'}}>
+          {destinationStops.length<4 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Добавить точку маршрута" onPress={()=>{setDestinationStops(current=>[...current,{point:null,address:''}]);setSearchField('stop:'+destinationStops.length);}} style={{alignSelf:'flex-start',marginLeft:35,paddingVertical:9,paddingHorizontal:12,borderRadius:11,backgroundColor:'#EFF6F0'}}>
             <Text style={{color:P.green,fontWeight:'900',fontSize:12}}>＋ Добавить точку маршрута</Text>
           </TouchableOpacity>}
         </View>
@@ -5742,7 +5765,7 @@ export default function LadyGoApp() {
     {tab === 'profile' && <ScrollView contentContainerStyle={st.pageContent}><ScreenHeader eyebrow="Личный кабинет" title="Профиль" subtitle="Данные аккаунта и настройки сервиса"/>
       <SurfaceCard style={st.profileCard}><View style={st.profileAvatar}><Text style={st.profileAvatarText}>{(profile?.phone || profile?.email || 'L').slice(0,1).toUpperCase()}</Text></View><Text style={st.heading}>{profile?.phone || profile?.email || 'Аккаунт LadyGo'}</Text><StatusPill label={profile?.role === 'driver' ? 'Водитель' : (profile?.role === 'admin' || profile?.is_super_admin) ? 'Администратор' : 'Пассажир'} tone="success"/></SurfaceCard>
       <TouchableOpacity style={st.profileRow} onPress={() => { setTab(profile?.role === 'passenger' ? 'history' : 'orders'); if (profile?.role === 'passenger') loadOrders(); else loadDriverOrders(); }}><View style={st.profileRowIcon}><LineIcon name="clock" size={22}/></View><Text style={st.profileRowText}>История поездок</Text><Text style={st.chevron}>›</Text></TouchableOpacity>
-      <TouchableOpacity style={st.profileRow} onPress={() => { setSearchField('pickup'); setQuery(''); }}><View style={st.profileRowIcon}><LineIcon name="pin" size={22}/></View><Text style={st.profileRowText}>Избранные адреса</Text><Text style={st.chevron}>›</Text></TouchableOpacity>
+      <TouchableOpacity style={st.profileRow} onPress={() => { setSearchField('pickup'); }}><View style={st.profileRowIcon}><LineIcon name="pin" size={22}/></View><Text style={st.profileRowText}>Избранные адреса</Text><Text style={st.chevron}>›</Text></TouchableOpacity>
       <TouchableOpacity style={st.profileRow} onPress={() => setTab('settings')}><View style={st.profileRowIcon}><LineIcon name="gear" size={22}/></View><View style={{flex:1}}><Text style={st.profileRowText}>Настройки приложения</Text><Text style={st.muted}>Разрешения, уведомления и доступ к геолокации</Text></View><Text style={st.chevron}>›</Text></TouchableOpacity>
       {(profile?.role === 'admin' || profile?.is_super_admin) && <TouchableOpacity style={st.profileRow} onPress={() => { setTab('admin'); loadAdminApplications(); loadAdminAccounts(); }}><View style={st.profileRowIcon}><LineIcon name="gear" size={22}/></View><Text style={st.profileRowText}>Панель администратора</Text><Text style={st.chevron}>›</Text></TouchableOpacity>}
       {Platform.OS !== 'web' && profile?.role === 'passenger' && (myApplication?.status === 'pending'
