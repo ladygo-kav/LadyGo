@@ -3879,21 +3879,47 @@ export default function LadyGoApp() {
       } else {
         // Resolve every phone-based identity on the server (passenger, driver,
         // admin and legacy accounts); never pin a role to a client-side email.
-        const loginResult = await supabase.functions.invoke('phone-password-login', {
-          body: { phone: '+7' + phoneDigits, password }
-        });
-        if (loginResult.error) {
-          throw await unwrapAuthFunctionError(loginResult.error);
+        let loginResult = null;
+        let edgeLoginError = null;
+        try {
+          loginResult = await supabase.functions.invoke('phone-password-login', {
+            body: { phone: '+7' + phoneDigits, password }
+          });
+        } catch (invokeError) {
+          edgeLoginError = invokeError;
         }
-        if (!loginResult.data?.access_token || !loginResult.data?.refresh_token) {
-          throw new Error('Сервис входа вернул неполный ответ. Повтори попытку.');
+        if (loginResult?.error) edgeLoginError = loginResult.error;
+
+        if (edgeLoginError) {
+          const fetchUnavailable = edgeLoginError?.name === 'FunctionsFetchError'
+            || edgeLoginError?.name === 'FunctionsRelayError'
+            || /network request failed|fetch failed|timed? out|aborterror/i.test(String(edgeLoginError?.message || ''));
+          if (!fetchUnavailable) throw await unwrapAuthFunctionError(edgeLoginError);
+
+          // Edge Function relay can be unreachable on some mobile networks even
+          // while Supabase Auth itself is available. Try the native phone grant
+          // directly so existing phone-based accounts are not locked out.
+          const directPhoneLogin = await supabase.auth.signInWithPassword({
+            phone: '+7' + phoneDigits,
+            password
+          });
+          if (directPhoneLogin.error) {
+            const directStatus = Number(directPhoneLogin.error?.status || 0);
+            if (directStatus === 400 || directStatus === 401) throw directPhoneLogin.error;
+            throw new Error('Не удалось связаться с сервером входа. Проверь подключение и повтори попытку.');
+          }
+          authData = directPhoneLogin.data;
+        } else {
+          if (!loginResult?.data?.access_token || !loginResult?.data?.refresh_token) {
+            throw new Error('Сервис входа вернул неполный ответ. Повтори попытку.');
+          }
+          const restored = await supabase.auth.setSession({
+            access_token: loginResult.data.access_token,
+            refresh_token: loginResult.data.refresh_token
+          });
+          if (restored.error) throw restored.error;
+          authData = restored.data;
         }
-        const restored = await supabase.auth.setSession({
-          access_token: loginResult.data.access_token,
-          refresh_token: loginResult.data.refresh_token
-        });
-        if (restored.error) throw restored.error;
-        authData = restored.data;
       }
 
       if (authData?.session?.user?.id) {
