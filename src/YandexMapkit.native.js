@@ -25,7 +25,7 @@ function coordinateQuery(query) {
     return '';
   }
   const value = String(query || '').trim();
-  const pair = value.match(/^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$/);
+  const pair = value.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
   if (pair) {
     const latitude = Number(pair[1]);
     const longitude = Number(pair[2]);
@@ -38,7 +38,7 @@ function coordinateQuery(query) {
 
 function normalizeGeocoderV1(item) {
   const geoObject = item?.GeoObject || item;
-  const position = String(geoObject?.Point?.pos || '').trim().split(/\\s+/).map(Number);
+  const position = String(geoObject?.Point?.pos || '').trim().split(/\s+/).map(Number);
   if (position.length < 2 || !position.every(Number.isFinite)) return null;
   const longitude = position[0];
   const latitude = position[1];
