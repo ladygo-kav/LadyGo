@@ -916,17 +916,29 @@ async function findAddresses(query, contextPoint, signal = null) {
     }
   };
 
-  // Run direct Geocoder first for every address, including numbered POIs.
-  // Optional Geosuggest must never block the actual address lookup.
+  // Run direct Geocoder first, but a city-only or unrelated house result
+  // is not a successful match for a numbered organization such as "школа 12".
   await runGeocoderVariants(variants);
   if (signal?.aborted) return [];
 
-  if (poiCanonical && !found.size) {
-    for (const searchText of variants.slice(0, 2)) {
+  if (poiCanonical) {
+    // Keep only direct Geocoder rows whose names actually identify the
+    // requested facility and number. Broad locality matches must not suppress
+    // Yandex Geosuggest, which knows organization names and addresses.
+    const numberPattern = new RegExp('(?:№\\s*|номер\\s*|\\b)' + facilityNumber + '(?:\\b|$)', 'iu');
+    const exactPoiEntries = [...found.entries()].filter(([, entry]) => {
+      const text = (String(entry.label || '') + ' ' + String(entry.detail || '')).toLocaleLowerCase();
+      return text.includes(facilityType.toLocaleLowerCase()) && numberPattern.test(text);
+    });
+    found.clear();
+    exactPoiEntries.forEach(([key, entry]) => found.set(key, entry));
+
+    for (const searchText of variants.slice(0, 3)) {
+      if (signal?.aborted) return [];
       try {
         const suggestions = await withLocationTimeout(
           yandexSuggest(searchText, {
-            resultPageSize: 5,
+            resultPageSize: 8,
             types: 'biz,geo',
             orgAddressKind: 'house',
             countries: 'ru',
@@ -937,6 +949,7 @@ async function findAddresses(query, contextPoint, signal = null) {
           3000
         );
         for (const suggestion of (Array.isArray(suggestions) ? suggestions : []).slice(0, 8)) {
+          if (signal?.aborted) return [];
           let matches = [];
           if (suggestion?.uri) {
             try {
@@ -946,28 +959,38 @@ async function findAddresses(query, contextPoint, signal = null) {
                 2500
               );
             } catch (error) {
+              if (signal?.aborted) return [];
               console.warn('LadyGo Yandex organization URI lookup failed:', error?.message || error);
             }
           }
           if (!matches.length) {
             try {
+              // Geocoder's URI endpoint does not resolve every business URI.
+              // Use the full address from the suggestion, not only its title,
+              // so the returned coordinates stay attached to the right city.
+              const suggestionQuery = [
+                suggestion?.title || suggestion?.searchText,
+                suggestion?.subtitle
+              ].filter(Boolean).join(', ') || searchText;
               matches = await withLocationTimeout(
-                yandexSearchText(suggestion?.searchText || suggestion?.title || searchText, { resultPageSize: 4, ...(signal ? { signal } : {}) }),
+                yandexSearchText(suggestionQuery, { resultPageSize: 4, ...(signal ? { signal } : {}) }),
                 'Yandex organization geocoding timed out',
                 2500
               );
             } catch (error) {
+              if (signal?.aborted) return [];
               console.warn('LadyGo Yandex organization geocoding failed:', error?.message || error);
             }
           }
           for (const item of matches) addResolved({
             ...item,
-            title: item?.name || suggestion?.title,
+            title: suggestion?.title || item?.name,
             formattedAddress: item?.formattedAddress || suggestion?.subtitle
-          }, poiCanonical, suggestion?.subtitle || '');
+          }, suggestion?.title || poiCanonical, suggestion?.subtitle || '');
         }
         if (found.size) break;
       } catch (error) {
+        if (signal?.aborted) return [];
         console.warn('LadyGo Yandex organization suggestions unavailable:', error?.message || error);
       }
     }
