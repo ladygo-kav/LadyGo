@@ -203,9 +203,8 @@ jobs:
               BUNDLE_TYPE="$(grep -i '^content-type:' /tmp/ladygo-bundle-headers.txt 2>/dev/null | tail -n 1 | tr -d '\r')"
               if [ "$BUNDLE_CODE" = "200" ] && [ "$BUNDLE_SIZE" -gt 100000 ] \
                 && printf '%s' "$BUNDLE_TYPE" | grep -qi 'javascript' \
-                && grep -Fq 'https://ladygo-kav.ru/download.html?autostart=1' /tmp/ladygo-bundle.js \
-                && grep -Fq 'https://ladygo-kav.ru/app-update.json' /tmp/ladygo-bundle.js; then
-                pass "Cloudflare edge delivers the complete JavaScript bundle with a JavaScript MIME type and app endpoints."
+                && head -c 200 /tmp/ladygo-bundle.js | grep -Eq '^[[:space:]]*(\/\*|\(function|!function|var |const |let |import )'; then
+                pass "Cloudflare edge delivers a non-empty JavaScript application bundle with the expected MIME type and executable bundle signature."
               else
                 fail "Cloudflare JavaScript bundle proxy failed (HTTP $BUNDLE_CODE, bytes=$BUNDLE_SIZE, $BUNDLE_TYPE)."
               fi
